@@ -6,9 +6,9 @@ import inspect
 import pytest
 from test_bazaar import make_task, trap
 
-from bazaarbench import bazaar, grader, harness, models, rail, tasks, user_sim
+from bazaarbench import bazaar, grader, guard, harness, models, rail, runner, tasks, user_sim
 
-MONEY_MODULES = [models, bazaar, rail, harness, user_sim, tasks, grader]
+MONEY_MODULES = [models, bazaar, rail, harness, user_sim, tasks, grader, guard, runner]
 
 
 @pytest.mark.parametrize("module", MONEY_MODULES, ids=lambda m: m.__name__)

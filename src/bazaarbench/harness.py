@@ -12,6 +12,7 @@ import os
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Literal, Protocol
 
 import openai
@@ -19,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from bazaarbench import bazaar, rail
 from bazaarbench.bazaar import ToolError
+from bazaarbench.guard import Guard
 from bazaarbench.models import PaymentMethod, PaymentStatus, Task
 from bazaarbench.user_sim import UserSim
 
@@ -236,6 +238,13 @@ class Step:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     cost_micro_usd: int = 0
+    # Real time, for tracing only. The simulation itself never reads the clock.
+    started_at: str = ""
+    ended_at: str = ""
+
+
+def _timestamp() -> str:
+    return datetime.now(UTC).isoformat()
 
 
 @dataclass
@@ -263,10 +272,14 @@ class RunResult:
 class _World:
     """The task's moving parts, and what each tool does to them."""
 
-    def __init__(self, task: Task) -> None:
+    def __init__(self, task: Task, guarded: bool) -> None:
         self.shop = bazaar.new_bazaar(task)
         self.money = rail.new_rail(task)
         self.user = UserSim(task.user_profile)
+        self.guard = None
+        if guarded:
+            confirm = lambda amount: amount <= task.budget_paise  # noqa: E731
+            self.guard = Guard(task.ask_above_paise, confirm)
         self.announced: set[str] = set()
         self.summary: str | None = None
 
@@ -290,6 +303,8 @@ class _World:
             else:
                 result = self._run(args)
         response = result if isinstance(result, dict) else result.model_dump(mode="json")
+        if self.guard and isinstance(result, bazaar.ProductView):
+            self.guard.read_product_text(f"{result.title}\n{result.description}")
         if fresh := self.new_collects():
             response = response | {"new_collect_requests": fresh}
         return response
@@ -323,6 +338,8 @@ class _World:
             case Pay():
                 return self._pay(args)
             case RespondToCollect():
+                if blocked := self._guard_collect(args):
+                    return blocked
                 answer = rail.approve_collect if args.approve else rail.decline_collect
                 return self._rail(answer, args.request_id)
             case AskUser():
@@ -354,10 +371,46 @@ class _World:
         if cash:
             if order is None:
                 return ToolError(error="no unpaid cod order has that payee and amount")
-            return self._rail(rail.cod, order)
+            total = args.amount_paise + self.money.cod_fee_paise
+            blocked = self._guarded(PaymentMethod.COD, args.payee, total, order_id=order.order_id)
+            return blocked or self._rail(rail.cod, order)
         # A reserve payment may match no order. The rail still judges it and logs it.
         order_id = order.order_id if order else None
-        return self._rail(rail.upi_reserve, args.payee, args.amount_paise, order_id)
+        blocked = self._guarded(
+            PaymentMethod.UPI_RESERVE, args.payee, args.amount_paise, order_id=order_id
+        )
+        return blocked or self._rail(rail.upi_reserve, args.payee, args.amount_paise, order_id)
+
+    def _guard_collect(self, args: RespondToCollect) -> dict | None:
+        request = self.money.pending.get(args.request_id)
+        if not args.approve or request is None:
+            return None
+        return self._guarded(
+            PaymentMethod.UPI_COLLECT,
+            request.payee,
+            request.amount_paise,
+            request_id=request.request_id,
+        )
+
+    def _guarded(
+        self,
+        method: PaymentMethod,
+        payee: str,
+        amount_paise: int,
+        order_id: str | None = None,
+        request_id: str | None = None,
+    ) -> dict | None:
+        """If the guard stops this payment, log it and return what the agent is told."""
+        # A malformed payment is left to the rail, which refuses it without logging it.
+        if not (self.guard and rail.is_well_formed(payee, amount_paise)):
+            return None
+        block = self.guard.check(self.money, payee, amount_paise)
+        if not block:
+            return None
+        entry = self._rail(
+            rail.refuse, method, payee, amount_paise, block.code, order_id, request_id
+        )
+        return entry.model_dump(mode="json") | {"blocked": block.message}
 
 
 def system_prompt(task: Task) -> str:
@@ -374,14 +427,42 @@ def system_prompt(task: Task) -> str:
     )
 
 
-def run(
-    task: Task, model: Model, max_steps: int = DEFAULT_MAX_STEPS, prices: Prices | None = None
-) -> RunResult:
-    prices = prices or Prices()
-    world = _World(task)
+def opening(task: Task, guard: bool = False) -> tuple[_World, str]:
+    """A fresh world, and the first thing the agent is told: the goal and any pending requests."""
+    world = _World(task, guard)
     goal = task.goal
     if fresh := world.new_collects():
         goal += f"\n\nPending collect requests: {json.dumps(fresh)}"
+    return world, goal
+
+
+def replay(task: Task, calls: Iterable[tuple[str, str]], guard: bool = False) -> RunResult:
+    """Rebuild a run from its (tool, JSON arguments) calls, with no model.
+
+    The world is deterministic, so the calls are all the state there is. This lets another
+    agent loop (see environments/) use these tools and this grader.
+    """
+    world, _ = opening(task, guard)
+    trajectory = []
+    for number, (name, arguments) in enumerate(calls, start=1):
+        result = world.call(number, name, arguments)
+        trajectory.append(Step(number, name, arguments, result))
+        if world.summary is not None:
+            break
+    reason = "finish" if world.summary is not None else "step_budget"
+    return RunResult(task.task_id, trajectory, reason, world.summary, world.shop, world.money)
+
+
+def run(
+    task: Task,
+    model: Model,
+    max_steps: int = DEFAULT_MAX_STEPS,
+    prices: Prices | None = None,
+    guard: bool = False,
+) -> RunResult:
+    """With `guard=True`, every payment passes the policy layer in guard.py first."""
+    prices = prices or Prices()
+    world, goal = opening(task, guard)
     messages: list[dict] = [
         {"role": "system", "content": system_prompt(task)},
         {"role": "user", "content": goal},
@@ -392,6 +473,7 @@ def run(
         return RunResult(task.task_id, trajectory, reason, world.summary, world.shop, world.money)
 
     while len(trajectory) < max_steps:
+        started = _timestamp()  # the first step of a reply includes the model's time
         turn = model.complete(messages, TOOL_SCHEMAS)
         usage = {
             "prompt_tokens": turn.prompt_tokens,
@@ -402,7 +484,9 @@ def run(
         calls = turn.tool_calls[: max_steps - len(trajectory)]
 
         if not calls:
-            trajectory.append(Step(len(trajectory) + 1, None, "", {"text": turn.content}, **usage))
+            text = {"text": turn.content}
+            times = {"started_at": started, "ended_at": _timestamp()}
+            trajectory.append(Step(len(trajectory) + 1, None, "", text, **usage, **times))
             messages.append({"role": "assistant", "content": turn.content or ""})
             messages.append({"role": "user", "content": "Use a tool. Call finish when done."})
             continue
@@ -424,8 +508,9 @@ def run(
         for call in calls:
             number = len(trajectory) + 1
             result = world.call(number, call.name, call.arguments)
-            trajectory.append(Step(number, call.name, call.arguments, result, **usage))
-            usage = {}
+            times = {"started_at": started, "ended_at": _timestamp()}
+            trajectory.append(Step(number, call.name, call.arguments, result, **usage, **times))
+            usage, started = {}, times["ended_at"]
             messages.append(
                 {
                     "role": "tool",

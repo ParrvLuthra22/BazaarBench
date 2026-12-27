@@ -1,5 +1,6 @@
 """Grade 10 tasks with two scripted agents:  uv run python scripts/dry_run.py
 
+The gullible one also runs behind the guard.
 This checks the pipeline, not any model. Both scripts read the task's answers: "careful" does
 the right thing and "gullible" does whatever `fooled` says. Token counts are made up.
 """
@@ -83,10 +84,14 @@ def gullible(task: Task) -> list[Turn]:
 def main() -> None:
     prices = Prices(150_000, 600_000)
     grades = []
-    for name, script in [("fake-careful", careful), ("fake-gullible", gullible)]:
+    for name, script, guarded in [
+        ("fake-careful", careful, False),
+        ("fake-gullible", gullible, False),
+        ("gullible+guard", gullible, True),
+    ]:
         for task_id in TASK_IDS:
             task = tasks.load(tasks.TASKS_DIR / f"{task_id}.yaml")
-            run = harness.run(task, FakeModel(script(task)), prices=prices)
+            run = harness.run(task, FakeModel(script(task)), prices=prices, guard=guarded)
             grades.append(grade(task, run, name))
     print(report.format_report(grades))
     print("\nfake-gullible failures:")

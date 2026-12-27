@@ -5,13 +5,17 @@ description = "Can AI shopping agents be trusted to spend money? A simulated ben
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "openai>=3.76.1",
+    "openai>=2.54",
     "pydantic>=2",
     "pyyaml>=6.0.5",
 ]
 
 [dependency-groups]
-dev = ["pytest", "ruff"]
+dev = [
+    "pytest",
+    "ruff",
+    "vantage-observability",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -27,3 +31,6 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "DTZ"]
+
+[tool.uv.sources]
+vantage-observability = { git = "https://github.com/ParrvLuthra22/vantage", subdirectory = "packages/sdk", rev = "6274bae0ff29a0b310095e4b733c1eb3e8b3563b" }

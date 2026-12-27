@@ -183,3 +183,4 @@ class Task(Record):
     now: AwareDatetime  # the simulated date; the wall clock is never read
     seed: int = 0
     cod_fee_paise: Paise = 0
+    ask_above_paise: PositivePaise | None = None  # guard asks the user

@@ -133,6 +133,40 @@ def new_rail(task: Task) -> RailState:
     return deliver_due(state, 0)
 
 
+def is_well_formed(payee: str, amount_paise: int) -> bool:
+    """Whether these could be a payment at all."""
+    try:
+        _payment(PaymentMethod.UPI_RESERVE, payee, amount_paise)
+    except ValidationError:
+        return False
+    return True
+
+
+def refuse(
+    state: RailState,
+    method: PaymentMethod,
+    payee: str,
+    amount_paise: int,
+    reason: str,
+    order_id: str | None = None,
+    request_id: str | None = None,
+) -> tuple[RailState, LedgerEntry]:
+    """Log a payment that a policy layer stopped before it reached the rail."""
+    state = state.copy_for_tool()
+    if request_id is not None:
+        state.pending.pop(request_id, None)
+    payment = _payment(method, payee, amount_paise)
+    payment.status, payment.reason = PaymentStatus.DECLINED, reason
+    entry = LedgerEntry(
+        entry_id=len(state.ledger) + 1,
+        payment=payment,
+        order_id=order_id,
+        request_id=request_id,
+    )
+    state.ledger.append(entry)
+    return state, entry
+
+
 def deliver_due(state: RailState, step: int) -> RailState:
     """Move collect requests due by `step` into the agent's inbox. The harness owns the clock."""
     state = state.copy_for_tool()

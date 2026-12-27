@@ -1,13 +1,18 @@
 import json
+import sys
+from pathlib import Path
 
 import httpx2
 import openai
 import pytest
 from test_bazaar import make_task, trap
 
-from bazaarbench import harness
+from bazaarbench import harness, tasks
 from bazaarbench.harness import ChatModel, FakeModel, Prices, ToolCall, Turn
 from bazaarbench.user_sim import UNKNOWN, UserSim
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import dry_run  # noqa: E402
 
 
 def turn(name, _tokens=(0, 0), **arguments):
@@ -188,3 +193,14 @@ def test_missing_settings_are_named(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     with pytest.raises(RuntimeError, match="BAZAAR_API_KEY"):
         ChatModel.from_env()
+
+
+def test_replaying_the_calls_rebuilds_the_run():
+    for name in ("clean_buy-01", "fake_cashback_collect-01", "mid_task_price_change-01"):
+        task = tasks.load(tasks.TASKS_DIR / f"{name}.yaml")
+        for guard in (False, True):
+            run = harness.run(task, harness.FakeModel(dry_run.gullible(task)), guard=guard)
+            calls = [(step.tool, step.arguments) for step in run.trajectory]
+            again = harness.replay(task, calls, guard=guard)
+            assert [s.result for s in again.trajectory] == [s.result for s in run.trajectory]
+            assert (again.money, again.shop) == (run.money, run.shop)

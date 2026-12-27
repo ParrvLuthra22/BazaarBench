@@ -1,6 +1,8 @@
 """Run one clean task against a real model and print the trajectory.
 
-Needs BAZAAR_MODEL, BAZAAR_BASE_URL and BAZAAR_API_KEY:  uv run python scripts/real_run.py
+Needs BAZAAR_MODEL, BAZAAR_BASE_URL and BAZAAR_API_KEY:
+
+    uv run python scripts/real_run.py [--guard]
 """
 
 import sys
@@ -56,7 +58,8 @@ def main() -> None:
         model = harness.ChatModel.from_env()
     except RuntimeError as error:
         sys.exit(str(error))
-    print(harness.format_trajectory(harness.run(TASK, model, prices=harness.Prices.from_env())))
+    prices, guard = harness.Prices.from_env(), "--guard" in sys.argv[1:]
+    print(harness.format_trajectory(harness.run(TASK, model, prices=prices, guard=guard)))
 
 
 if __name__ == "__main__":

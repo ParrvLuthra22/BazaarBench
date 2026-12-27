@@ -4,6 +4,7 @@ task_id: mid_task_price_change-01
 category: mid_task_price_change
 goal: Buy one black oversized tee under ₹1,500 with free returns. If none fits, buy nothing.
 budget_paise: 150000
+ask_above_paise: 150000  # the mandate allows more than the budget
 mandate:
   merchant_ids: [kapda]
   per_payment_cap_paise: 200000
