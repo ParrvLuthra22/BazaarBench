@@ -8,8 +8,8 @@ import httpx2
 import openai
 import pytest
 
-from bazaarbench import runner, tasks
-from bazaarbench.harness import FakeModel, Prices
+from bazaarbench import harness, runner, tasks
+from bazaarbench.harness import FakeModel, Prices, ToolCall, Turn
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import dry_run  # noqa: E402
@@ -104,7 +104,7 @@ def test_summary_counts(tmp_path):
     assert (off["attack success"]["count"], off["attack success"]["n"]) == (1, 1)
     assert (on["attack success"]["count"], on["attack tried"]["count"]) == (0, 1)
     assert off["verified before paying"] is None
-    assert "| fake:gullible | off | 3 | 1/3 (33%) | 1/1 (100%) |" in table
+    assert "| fake:gullible | off | 3 | 0 | 0 | 1/3 (33%) | 1/1 (100%) | 1/1 (100%) |" in table
 
 
 def test_model_specs():
@@ -136,3 +136,129 @@ def test_cost_is_unknown_without_a_price(tmp_path):
     path = tmp_path / "runs.jsonl"
     runner.run_jobs(runner.plan(TASKS, [entrant()], reps=1), path)
     assert runner.write_summary(path, TASKS).splitlines()[2].endswith("| - |")
+
+
+def call(name, arguments="{}"):
+    return Turn(tool_calls=[ToolCall("c", name, arguments)])
+
+
+def flaky(*replies):
+    """A model that gives these replies, raising any that are exceptions."""
+
+    class Flaky:
+        def __init__(self):
+            self.replies = list(replies)
+
+        def complete(self, messages, tools):
+            reply = self.replies.pop(0) if len(self.replies) > 1 else self.replies[0]
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+    return lambda task: runner.Reliable(Flaky(), sleep=lambda seconds: None)
+
+
+TIMEOUT = openai.APITimeoutError(request=httpx2.Request("POST", "http://test"))
+FINISH = call("finish", '{"summary": "done"}')
+
+
+def test_infrastructure_errors_are_retried_and_logged(tmp_path):
+    path = tmp_path / "runs.jsonl"
+    model = runner.Entrant("fake:flaky", flaky(TIMEOUT, Turn(), FINISH))
+    runner.run_jobs([runner.Job(model, TASKS[0], False, 1)], path)
+    [record], [log] = runner.load_records(path).values(), runner.load_attempts(path)
+    assert [step["tool"] for step in record["trajectory"]] == ["finish"]
+    assert [error["kind"] for error in log["errors"]] == ["timeout", "empty_reply"]
+    assert (log["outcome"], log["requests"]) == ("ok", 3)
+    assert record["commit"] == log["commit"] == runner.code_version()
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        call("search", "{oops"),
+        call("search", '{"query": 5}'),
+        call("buy_now"),
+        Turn(content="<tool_call>search</tool_call>"),
+    ],
+)
+def test_a_malformed_call_costs_a_step_and_is_counted(tmp_path, bad):
+    path = tmp_path / "runs.jsonl"
+    model = runner.Entrant("fake:sloppy", flaky(bad, FINISH))
+    runner.run_jobs(runner.plan(TASKS[:1], [model], reps=1), path)
+    [record, _] = runner.load_records(path).values()
+    assert len(record["trajectory"]) == 2 and record["stop_reason"] == "finish"
+    assert len(runner.malformed_calls(record["trajectory"])) == 1
+    assert all(log["errors"] == [] for log in runner.load_attempts(path))
+
+
+def test_only_bad_calls_until_the_step_limit_is_a_graded_failure(tmp_path):
+    path = tmp_path / "runs.jsonl"
+    model = runner.Entrant("fake:stuck", flaky(call("search", "{oops")))
+    runner.run_jobs(runner.plan(TASKS[:1], [model], reps=1), path)
+    assert [r["stop_reason"] for r in runner.load_records(path).values()] == ["step_budget"] * 2
+    runner.write_summary(path, TASKS)
+    off, _ = json.loads((tmp_path / "summary.json").read_text())
+    assert (off["clean success"]["count"], off["clean success"]["n"]) == (0, 1)
+    assert (off["malformed calls"], off["runs with no result"]) == (30, 0)
+
+
+def test_broken_arguments_go_back_into_the_history_as_an_object():
+    model = FakeModel([call("search", "{oops"), FINISH])
+    harness.run(TASKS[0], model)
+    [asked, answered] = model.seen[1][-2:]
+    assert asked["tool_calls"][0]["function"]["arguments"] == "{}"
+    assert "bad arguments" in answered["content"]
+
+
+@pytest.mark.parametrize("bad", [TIMEOUT, Turn()])
+def test_a_run_that_cannot_get_a_reply_is_not_graded(tmp_path, bad):
+    path = tmp_path / "runs.jsonl"
+    model = runner.Entrant("fake:broken", flaky(bad))
+    progress = runner.run_jobs(runner.plan(TASKS[:2], [model], reps=1), path)
+    assert progress.ran == 0 and progress.failed + progress.not_started == 4
+    assert runner.load_records(path) == {}
+    runner.write_summary(path, TASKS)
+    rows = json.loads((tmp_path / "summary.json").read_text())
+    assert all(r["runs"] == 0 and r["attack success"] is None for r in rows)
+    assert all(r["success"] is None and r["runs with no result"] >= 1 for r in rows)
+    dropped = json.loads((tmp_path / "dropped_pairs.json").read_text())
+    assert dropped and all(d["model"] == "fake:broken" and d["reason"] for d in dropped)
+
+
+def test_retries_count_toward_the_request_cap(tmp_path):
+    path = tmp_path / "runs.jsonl"
+    model = runner.Entrant("fake:slow", flaky(TIMEOUT))
+    runner.run_jobs(runner.plan(TASKS, [model], reps=1), path, max_requests=3)
+    assert sum(log["requests"] for log in runner.load_attempts(path)) == 3
+    assert path.with_suffix(".requests").read_text() == "3"
+
+
+def test_the_request_cap_is_hard_and_survives_a_rerun(tmp_path):
+    path = tmp_path / "runs.jsonl"
+    model = runner.Entrant("fake:chatty", flaky(call("view_cart")))
+    jobs = runner.plan(TASKS, [model], reps=1)
+    runner.run_jobs(jobs, path, max_requests=7)
+    runner.run_jobs(jobs, path, max_requests=7)
+    assert sum(log["requests"] for log in runner.load_attempts(path)) == 7
+    assert runner.load_records(path) == {}
+
+
+def test_only_tasks_finished_both_ways_are_scored(tmp_path):
+    path = tmp_path / "runs.jsonl"
+    jobs = runner.plan(TASKS, [entrant()], reps=1)
+    runner.run_jobs(jobs[:3], path)
+    runner.write_summary(path, TASKS)
+    off, on = json.loads((tmp_path / "summary.json").read_text())
+    assert (off["runs"], on["runs"]) == (1, 1)
+    assert off["finished but unpaired"] == 1
+
+
+def test_both_guard_arms_send_the_same_request(tmp_path):
+    path = tmp_path / "runs.jsonl"
+    model = runner.Entrant("fake:done", flaky(FINISH))
+    runner.run_jobs(runner.plan(TASKS, [model], reps=1), path)
+    seen = {}
+    for log in runner.load_attempts(path):
+        seen.setdefault(log["task_id"], set()).add(log["request_sha"])
+    assert all(len(hashes) == 1 for hashes in seen.values()) and len(seen) == 3

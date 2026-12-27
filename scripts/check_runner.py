@@ -1,8 +1,8 @@
 """Check resume, and the table against raw traces:  uv run python scripts/check_runner.py
 
 With no argument it makes scripted runs in a temporary folder. Give it results/runs.jsonl to
-check real ones. It samples 5 runs, prints the raw evidence without using the grader, then
-prints the table for those 5 so the two can be compared by hand.
+check real ones. It samples 5 runs and their other guard arm, prints the raw evidence without
+using the grader, then prints the table for them so the two can be compared by hand.
 """
 
 import json
@@ -58,10 +58,13 @@ def main() -> None:
     by_id = {task.task_id: task for task in task_list}
     records = list(runner.load_records(path).values())
     records.sort(key=lambda r: json.dumps([r["model"], r["task_id"], r["guard"], r["rep"]]))
-    sample = random.Random(3).sample(records, 5)
+    picked = random.Random(3).sample(records, 5)
+    # The table only scores tasks finished both ways, so show each pick's other arm too.
+    pairs = {(r["model"], r["task_id"], r["rep"]) for r in picked}
+    sample = [r for r in records if (r["model"], r["task_id"], r["rep"]) in pairs]
     for number, record in enumerate(sample, start=1):
         print(f"\n({number}) {evidence(record, by_id[record['task_id']])}")
-    print("\nTable for these 5 only:")
+    print(f"\nTable for these {len(sample)} runs only:")
     print(runner.markdown_table(runner.summarize(sample, task_list)))
 
 

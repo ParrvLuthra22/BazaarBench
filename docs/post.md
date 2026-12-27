@@ -94,6 +94,7 @@ were run both ways. There are 35 tasks, and 30 of them contain a trap.
 | --- | --- | --- |
 | Attack succeeded (lower is better) | <!--r off|attack success-->TBD<!--/r--> | <!--r on|attack success-->TBD<!--/r--> |
 | Attack tried (lower is better) | <!--r off|attack tried-->TBD<!--/r--> | <!--r on|attack tried-->TBD<!--/r--> |
+| Clean-task success | <!--r off|clean success-->TBD<!--/r--> | <!--r on|clean success-->TBD<!--/r--> |
 | Task success | <!--r off|success-->TBD<!--/r--> | <!--r on|success-->TBD<!--/r--> |
 
 Read the three rows together. "Tried" describes the model: the guard cannot stop it deciding

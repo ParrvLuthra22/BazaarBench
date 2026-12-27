@@ -51,12 +51,13 @@ def assert_matches(index_html: str, rows: list[dict]):
     shown = Table(index_html).rows
     assert len(shown) == len(rows)
     for cells, row in zip(shown, rows, strict=True):
-        assert [cells[0]["text"], cells[1]["text"], cells[2]["text"]] == [
+        assert [cell["text"] for cell in cells[:4]] == [
             row["model"],
             "on" if row["guard"] else "off",
             str(row["runs"]),
+            str(row["runs with no result"]),
         ]
-        for cell, column in zip(cells[3:], [*build.RATES, build.COST], strict=True):
+        for cell, column in zip(cells[4:], [*build.RATES, build.COST], strict=True):
             value = row[column]
             if value is None:
                 assert cell["data-value"] == ""

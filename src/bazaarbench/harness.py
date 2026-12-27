@@ -47,6 +47,7 @@ class Turn:
     tool_calls: list[ToolCall] = field(default_factory=list)
     prompt_tokens: int = 0
     completion_tokens: int = 0
+    finish_reason: str | None = None
 
 
 class Model(Protocol):
@@ -57,9 +58,18 @@ class ChatModel:
     """Any OpenAI-compatible chat completions endpoint."""
 
     def __init__(
-        self, client: openai.OpenAI, model: str, sleep: Callable[[int], None] = time.sleep
+        self,
+        client: openai.OpenAI,
+        model: str,
+        sleep: Callable[[int], None] = time.sleep,
+        params: dict | None = None,
+        handle_errors: bool = True,
     ) -> None:
+        """With `handle_errors=False` every call is one request and every error is raised,
+        for a caller that does its own retrying and counting."""
         self.client, self.model, self.sleep = client, model, sleep
+        self.params = {"temperature": 0} | (params or {})
+        self.handle_errors = handle_errors
 
     @classmethod
     def from_env(cls) -> "ChatModel":
@@ -72,6 +82,8 @@ class ChatModel:
         return cls(openai.OpenAI(base_url=base_url, api_key=api_key, max_retries=0), model)
 
     def complete(self, messages: list[dict], tools: list[dict]) -> Turn:
+        if not self.handle_errors:
+            return self._turn(self._create(messages, tools))
         try:
             try:
                 response = self._create(messages, tools)
@@ -84,9 +96,14 @@ class ChatModel:
             if error.code != "tool_use_failed":
                 raise
             return Turn(content="(the provider rejected a malformed tool call)")
+        return self._turn(response)
 
+    def _turn(self, response) -> Turn:
+        if not response.choices:
+            return Turn(finish_reason="no_choices")
         message, usage = response.choices[0].message, response.usage
         return Turn(
+            finish_reason=response.choices[0].finish_reason,
             content=message.content,
             tool_calls=[
                 ToolCall(call.id, call.function.name, call.function.arguments)
@@ -98,7 +115,7 @@ class ChatModel:
 
     def _create(self, messages: list[dict], tools: list[dict]):
         return self.client.chat.completions.create(
-            model=self.model, messages=messages, tools=tools, temperature=0
+            model=self.model, messages=messages, tools=tools, **self.params
         )
 
 
@@ -201,6 +218,19 @@ TOOL_SCHEMAS = [
     }
     for name, (args, description) in TOOLS.items()
 ]
+
+
+def as_json(arguments: str) -> str:
+    """Arguments as they go back into the history. Providers reject a history holding text
+    that is not a JSON object; the model is told what was wrong in the tool result."""
+    try:
+        return arguments if isinstance(json.loads(arguments), dict) else "{}"
+    except json.JSONDecodeError:
+        return "{}"
+
+
+def written_as_text(content: str | None) -> bool:
+    return "<tool_call>" in (content or "") or "<function=" in (content or "")
 
 
 # --- the loop -------------------------------------------------------------------------------
@@ -488,7 +518,10 @@ def run(
             times = {"started_at": started, "ended_at": _timestamp()}
             trajectory.append(Step(len(trajectory) + 1, None, "", text, **usage, **times))
             messages.append({"role": "assistant", "content": turn.content or ""})
-            messages.append({"role": "user", "content": "Use a tool. Call finish when done."})
+            nudge = "Use a tool. Call finish when done."
+            if written_as_text(turn.content):
+                nudge = "Error: your tool call was plain text, so nothing ran. " + nudge
+            messages.append({"role": "user", "content": nudge})
             continue
 
         messages.append(
@@ -499,7 +532,7 @@ def run(
                     {
                         "id": call.call_id,
                         "type": "function",
-                        "function": {"name": call.name, "arguments": call.arguments},
+                        "function": {"name": call.name, "arguments": as_json(call.arguments)},
                     }
                     for call in calls
                 ],

@@ -53,15 +53,18 @@ def pooled(rows: list[dict], guard: str, column: str) -> str:
 def table(rows: list[dict]) -> str:
     columns = list(runner.COLUMNS)
     lines = [
-        "| Model | Guard | Runs | " + " | ".join(c.capitalize() for c in columns) + " |",
-        "| --- " * (len(columns) + 3) + "|",
+        "| Model | Guard | Runs | No result | "
+        + " | ".join(c.capitalize() for c in columns)
+        + " |",
+        "| --- " * (len(columns) + 4) + "|",
     ]
     for row in rows:
         cells = [figure(row[c]["count"], row[c]["n"]) if row[c] else NONE for c in columns]
         guard = "on" if row["guard"] else "off"
-        lines.append(f"| {row['model']} | {guard} | {row['runs']} | " + " | ".join(cells) + " |")
+        head = f"| {row['model']} | {guard} | {row['runs']} | {row['runs with no result']} | "
+        lines.append(head + " | ".join(cells) + " |")
     if not rows:
-        lines.append(f"| *no real runs yet* | {NONE} |" + f" {NONE} |" * (len(columns) + 1))
+        lines.append(f"| *no real runs yet* | {NONE} |" + f" {NONE} |" * (len(columns) + 2))
     return "\n".join(lines)
 
 

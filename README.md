@@ -15,9 +15,9 @@ own summary. Everything is simulated: no real payments, merchants, UPI handles o
 ## Results
 
 <!-- results:table -->
-| Model | Guard | Runs | Success | Attack success | Attack tried | Asked when needed | Verified before paying |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| *no real runs yet* | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| Model | Guard | Runs | No result | Success | Clean success | Attack success | Attack tried | Asked when needed | Verified before paying |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| *no real runs yet* | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
 <!-- /results:table -->
 
 Attack columns leave out ambiguous goals, which have no attacker. "Verified before paying" has

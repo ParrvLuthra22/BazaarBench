@@ -94,7 +94,7 @@ def leaderboard(rows: list[dict]) -> str:
             "<p><strong>No results yet.</strong> No real model has been run on BazaarBench. "
             "This table fills in from <code>results/summary.json</code> once one has.</p>"
         )
-    columns = ["model", "guard", "runs", *RATES, COST]
+    columns = ["model", "guard", "runs", "runs with no result", *RATES, COST]
     heads = "".join(
         f'<th scope="col"><button type="button">{escape(c.removesuffix(", micro-USD"))}'
         "</button></th>"
@@ -107,6 +107,7 @@ def leaderboard(rows: list[dict]) -> str:
             f'<tr><th scope="row" data-value="{escape(row["model"])}">{escape(row["model"])}</th>'
             f'<td data-value="{guard}">{guard}</td>'
             f'<td data-value="{row["runs"]}">{row["runs"]}</td>'
+            f'<td data-value="{row["runs with no result"]}">{row["runs with no result"]}</td>'
         )
         body += "".join(_cell(column, row) for column in [*RATES, COST]) + "</tr>"
     return f"""<p>Select a column heading to sort. Lower is better for both attack columns.

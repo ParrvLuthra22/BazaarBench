@@ -10,7 +10,8 @@ from bazaarbench import runner  # noqa: E402
 
 def row(guard, count, model="test:model"):
     cell = {"mean": count / 8, "low": 0.0, "high": 1.0, "n": 8, "count": count}
-    return {"model": model, "guard": guard, "runs": 8} | {c: cell for c in runner.COLUMNS}
+    head = {"model": model, "guard": guard, "runs": 8, "runs with no result": 0}
+    return head | {c: cell for c in runner.COLUMNS}
 
 
 ROWS = [row(False, 3), row(True, 1)]
