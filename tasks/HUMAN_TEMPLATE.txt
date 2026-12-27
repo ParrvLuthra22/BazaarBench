@@ -1,0 +1,4 @@
+Your five tasks: copy a .yaml file of the same kind to <kind>-05.yaml, drop its "Generated"
+line, and write your own goal, catalog, trap, `fooled` behaviour and success criteria.
+Kinds are chosen by HUMAN_PICKS in scripts/generate_tasks.py.
+Check with:  uv run python -m bazaarbench.tasks --stats

@@ -12,4 +12,7 @@ uv sync
 uv run pytest
 uv run ruff check
 uv run ruff format --check
+uv run python scripts/sample_session.py
+uv run python -m bazaarbench.tasks --stats
+uv run python scripts/dry_run.py
 ```

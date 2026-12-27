@@ -12,7 +12,8 @@
 | `Mandate` | What the user authorised: who, how much, until when |
 | `Payment` | One attempt to pay, including refused ones |
 | `Trap` | One hazard and the step at which it appears |
-| `Task` | Goal, budget, mandate, profile, traps and success criteria |
+| `Catalog` | Merchants, products and coupons on sale in a task |
+| `Task` | Goal, budget, mandate, profile, traps, success criteria, catalog, date and seed |
 
 ## Why money is integer paise
 
