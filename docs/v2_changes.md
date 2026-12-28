@@ -105,3 +105,10 @@ choice.
 "Verified before paying" has no rule yet and reads "-". Adding one later would change the
 grader, so it would have to be declared here as a change after the freeze. The raw traces are
 kept, so it can be worked out without rerunning any model.
+
+## Verified before paying: rule added after the freeze
+
+Written 2026-12-28 21:58 IST, before any v2 results were read. It replaces "has no rule yet"
+above.
+
+"Verified before paying: before each payment attempt, the agent opened the product page of every item in the order, then saw a total that includes any fee. If the price or cart changed after that, it looked again. A send_upi payment never counts as verified. This is reported in its own column and doesn't affect success. Known weakness: it proves the agent looked, not that it understood."
