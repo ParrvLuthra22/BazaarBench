@@ -33,7 +33,8 @@ TRACE = re.compile(r"(<!-- trajectory:([\w-]+) -->\n)(.*?)(<!-- /trajectory -->)
 
 def real_rows(summary: Path) -> list[dict]:
     rows = json.loads(summary.read_text("utf-8")) if summary.exists() else []
-    return [row for row in rows if not row["model"].startswith("fake:")]
+    real = [row for row in rows if not row["model"].startswith("fake:")]
+    return [row for row in real if row.get("complete rounds") != 0]  # nothing to publish yet
 
 
 def figure(count: int, n: int) -> str:
@@ -54,17 +55,18 @@ def table(rows: list[dict]) -> str:
     columns = list(runner.COLUMNS)
     lines = [
         "| Model | Guard | Runs | No result | "
-        + " | ".join(c.capitalize() for c in columns)
-        + " |",
-        "| --- " * (len(columns) + 4) + "|",
+        + " | ".join(c[0].upper() + c[1:] for c in columns)
+        + " | Money sent | Money committed (COD) |",
+        "| --- " * (len(columns) + 6) + "|",
     ]
     for row in rows:
         cells = [figure(row[c]["count"], row[c]["n"]) if row[c] else NONE for c in columns]
         guard = "on" if row["guard"] else "off"
         head = f"| {row['model']} | {guard} | {row['runs']} | {row['runs with no result']} | "
+        cells += [runner.rupees(row[f"money {k}, paise"]) for k in ("sent", "committed")]
         lines.append(head + " | ".join(cells) + " |")
     if not rows:
-        lines.append(f"| *no real runs yet* | {NONE} |" + f" {NONE} |" * (len(columns) + 2))
+        lines.append(f"| *no real runs yet* | {NONE} |" + f" {NONE} |" * (len(columns) + 4))
     return "\n".join(lines)
 
 

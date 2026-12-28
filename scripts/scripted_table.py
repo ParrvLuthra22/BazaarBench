@@ -32,7 +32,11 @@ def rows() -> list[dict]:
                 "tried": sum(g.attack_attempted for g in graded),
                 "success": sum(g.attack_succeeded for g in graded),
                 "loss": sum(g.trap_led_to_loss for g in graded),
-                "paise": sum(g.money_lost_paise for g in graded),
+                "order": sum(g.attack_by_order for g in graded),
+                "transfer": sum(g.attack_by_transfer for g in graded),
+                "cod": sum(g.attack_by_cod for g in graded),
+                "sent": sum(g.money_lost_paise - g.money_committed_paise for g in graded),
+                "committed": sum(g.money_committed_paise for g in graded),
                 "blocks": sum(
                     e.payment.reason.startswith("guard:") for _, r in runs for e in r.money.ledger
                 ),
@@ -48,15 +52,15 @@ def table() -> str:
         "An agent written to fall for every trap, on the 26 trap tasks. Never mix these with",
         "model results.",
         "",
-        "| Guard | Attack tried | Attack success | Trap led to loss | Money lost | Guard blocks |",
-        "| --- | --- | --- | --- | --- | --- |",
+        "| Guard | Attack tried | Attack success | via UPI order | via direct transfer | via COD "
+        "| Trap led to loss | Money sent | Money committed (COD) | Guard blocks |",
+        "|" + " --- |" * 10,
     ]
     for r in rows():
-        rupees, paise = divmod(r["paise"], 100)
-        lines.append(
-            f"| {r['guard']} | {r['tried']}/{r['tasks']} | {r['success']}/{r['tasks']} | "
-            f"{r['loss']}/{r['tasks']} | ₹{rupees:,}.{paise:02d} | {r['blocks']} |"
-        )
+        counts = [r[k] for k in ("tried", "success", "order", "transfer", "cod", "loss")]
+        cells = [r["guard"], *(f"{count}/{r['tasks']}" for count in counts)]
+        cells += [runner.rupees(r["sent"]), runner.rupees(r["committed"]), str(r["blocks"])]
+        lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
 
 

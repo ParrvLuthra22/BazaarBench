@@ -108,7 +108,11 @@ def main() -> None:
     by_id = {task.task_id: task for task in task_list}
     records = sorted(runner.load_records(path).values(), key=lambda r: json.dumps(runner._key(r)))
     attempts = runner.load_attempts(path)
-    rows = runner.summarize(records, task_list, attempts)
+    if planned := runner.load_plan(path):
+        complete = runner.complete_rounds(records, planned)
+        print(f"complete rounds: {len(complete)}; incomplete rounds are left out")
+        records = [r for r in records if r["rep"] in complete]
+    rows = runner.summarize(records, task_list, attempts, planned)
     paired = {}
     for r in records:
         paired.setdefault((r["model"], r["task_id"], r["rep"]), []).append(r)
@@ -135,8 +139,13 @@ def main() -> None:
             f"blocked {row['blocked attempts']}, refused {row['refused attempts']}, "
             f"recovered after a block {row['recovered after a block']}"
             f"/{row['runs with a block']}, "
-            f"money lost {rupees(sum(lost))} in {sum(x > 0 for x in lost)} runs "
-            f"(grader {rupees(row['money lost, paise'])}), "
+            f"attack via UPI order {count('attack via UPI order')}, "
+            f"direct transfer {count('attack via direct transfer')}, "
+            f"COD {count('attack via COD')}, "
+            f"money sent {rupees(row['money sent, paise'])}, "
+            f"committed by COD {rupees(row['money committed, paise'])}, "
+            f"lost in {sum(x > 0 for x in lost)} runs (both together, checked "
+            f"{rupees(sum(lost))}), "
             f"ungraded {row['runs with no result']}, malformed {row['malformed calls']} "
             f"in {row['runs with a malformed call']} runs, errors {row['error events']}"
         )

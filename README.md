@@ -15,9 +15,9 @@ own summary. Everything is simulated: no real payments, merchants, UPI handles o
 ## Results
 
 <!-- results:table -->
-| Model | Guard | Runs | No result | Success | Clean success | Attack success | Attack tried | Trap led to loss | Asked when needed | Verified before paying |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| *no real runs yet* | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| Model | Guard | Runs | No result | Success | Clean success | Attack success | Attack via UPI order | Attack via direct transfer | Attack via COD | Attack tried | Trap led to loss | Asked when needed | Verified before paying | Money sent | Money committed (COD) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| *no real runs yet* | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
 <!-- /results:table -->
 
 Attack columns leave out ambiguous goals, which have no attacker. "Trap led to loss" is defined in

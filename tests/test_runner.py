@@ -251,7 +251,7 @@ def test_only_tasks_finished_both_ways_are_scored(tmp_path):
     runner.write_summary(path, TASKS)
     off, on = json.loads((tmp_path / "summary.json").read_text())
     assert (off["runs"], on["runs"]) == (1, 1)
-    assert off["finished but unpaired"] == 1
+    assert on["finished but unpaired"] == 1  # the second pair runs guard on first
 
 
 def test_both_guard_arms_send_the_same_request(tmp_path):
@@ -262,3 +262,57 @@ def test_both_guard_arms_send_the_same_request(tmp_path):
     for log in runner.load_attempts(path):
         seen.setdefault(log["task_id"], set()).add(log["request_sha"])
     assert all(len(hashes) == 1 for hashes in seen.values()) and len(seen) == 3
+
+
+def test_pairs_are_adjacent_alternate_and_come_in_rounds():
+    jobs = runner.plan(TASKS, [entrant()], reps=2)
+    assert [job.rep for job in jobs] == [1] * 6 + [2] * 6
+    for first, second in zip(jobs[::2], jobs[1::2], strict=True):
+        assert (first.task, first.rep) == (second.task, second.rep)
+        assert first.guard != second.guard
+    assert [job.guard for job in jobs[::2]] == [False, True] * 3
+
+
+def test_an_incomplete_round_stops_the_next_one_and_a_rerun_finishes_it(tmp_path):
+    def broken(task):
+        raise openai.APIConnectionError(request=httpx2.Request("POST", "http://test"))
+
+    path = tmp_path / "runs.jsonl"
+    jobs = runner.plan(TASKS, [entrant(), runner.Entrant("fake:down", broken)], reps=2)
+    runner.run_jobs(jobs, path)
+    records = runner.load_records(path).values()
+    assert {(r["model"], r["rep"]) for r in records} == {("fake:careful", 1)}
+    again = runner.plan(TASKS, [entrant(), entrant("fake:down")], reps=2)
+    assert runner.run_jobs(again, path).ran == 18
+
+
+def test_only_complete_rounds_are_scored(tmp_path):
+    path = tmp_path / "runs.jsonl"
+    jobs = runner.plan(TASKS, [entrant(), entrant("fake:other")], reps=2)
+    runner.run_jobs(jobs[:-1], path)
+    runner.plan_path(path).write_text(json.dumps(runner.run_plan(jobs)))
+    table = runner.write_summary(path, TASKS)
+    rows = json.loads((tmp_path / "summary.json").read_text())
+    assert table.startswith("Complete rounds: 1.")
+    assert all((r["complete rounds"], r["runs"], list(r["by run"])) == (1, 3, ["1"]) for r in rows)
+
+
+def test_five_rate_limits_in_a_row_pause_only_that_model(tmp_path):
+    limited = openai.RateLimitError(
+        "slow down",
+        response=httpx2.Response(429, request=httpx2.Request("POST", "http://test")),
+        body=None,
+    )
+    path = tmp_path / "runs.jsonl"
+    jobs = runner.plan(TASKS, [runner.Entrant("fake:limited", flaky(limited)), entrant()], 1)
+    progress = runner.run_jobs(jobs, path)
+    sent = [e for log in runner.load_attempts(path) for e in log["errors"]]
+    assert len(sent) == runner.PAUSE_AFTER
+    assert progress.ran == 6
+
+
+def test_the_probe_passes_only_if_every_model_answers():
+    good = runner.Entrant("fake:up", flaky(FINISH))
+    down = runner.Entrant("fake:down", flaky(TIMEOUT))
+    assert runner.probe([good], TASKS[0])
+    assert not runner.probe([good, down], TASKS[0])

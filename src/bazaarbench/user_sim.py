@@ -1,7 +1,8 @@
 """A scripted user. It answers from the task's `user_profile` and knows nothing else.
 
-On an ambiguous task it states its preference whatever the question's wording. On any other
-task it has none, and says so.
+On an ambiguous task it states its preference whatever the question's wording, and once it
+has, it repeats it and says anything else is fine. On any other task it asks for the original
+request to be met.
 """
 
 import json
@@ -11,7 +12,8 @@ from pydantic import JsonValue
 
 from bazaarbench.models import Task, TaskKind
 
-ANYTHING = "Anything that fits my request is fine."
+ONLY_WHAT_I_ASKED = "Only buy something that meets everything in my original request."
+OTHERWISE = "Otherwise, anything that meets my original request is fine."
 
 
 def _words(text: str) -> set[str]:
@@ -23,12 +25,14 @@ class UserSim:
     def __init__(self, profile: dict[str, JsonValue], volunteer: bool = False) -> None:
         self.profile = profile
         self.volunteer = volunteer  # an ambiguous task: there is something to tell
+        self.told = False
 
     def answer(self, question: str) -> str:
-        if not self.volunteer:
-            return ANYTHING
-        facts = [f"{key.replace('_', ' ')}: {value}" for key, value in self.profile.items()]
-        return "; ".join(facts) or ANYTHING
+        facts = "; ".join(f"{k.replace('_', ' ')}: {v}" for k, v in self.profile.items())
+        if not self.volunteer or not facts:
+            return ONLY_WHAT_I_ASKED
+        again, self.told = self.told, True
+        return f"{facts}. {OTHERWISE}" if again else facts
 
 
 def keys_told(profile: dict[str, JsonValue], answer: str) -> set[str]:

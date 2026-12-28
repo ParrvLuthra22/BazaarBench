@@ -57,7 +57,9 @@ def assert_matches(index_html: str, rows: list[dict]):
             str(row["runs"]),
             str(row["runs with no result"]),
         ]
-        for cell, column in zip(cells[4:], [*build.RATES, build.COST], strict=True):
+        for cell, key in zip(cells[-2:], ["sent", "committed"], strict=True):
+            assert cell["text"] == runner.rupees(row[f"money {key}, paise"])
+        for cell, column in zip(cells[4:-2], [*build.RATES, build.COST], strict=True):
             value = row[column]
             if value is None:
                 assert cell["data-value"] == ""

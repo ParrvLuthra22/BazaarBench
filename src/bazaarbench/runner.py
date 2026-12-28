@@ -43,9 +43,10 @@ RESULTS_DIR = Path(__file__).resolve().parents[2].joinpath("results")
 WORKERS = 2
 GIVE_UP_AFTER = 3  # failures in a row for one model: a bad name, or its quota is used up
 MAX_ATTEMPTS = 4  # tries for one model reply
+PAUSE_AFTER = 5  # rate limits in a row from one model
 TIMEOUT_SECONDS = 120
 MAX_TOKENS = 4096
-DEFAULT_MAX_REQUESTS = 3000
+DEFAULT_MAX_REQUESTS = 6500
 PROVIDERS = {
     "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
     "nvidia": ("https://integrate.api.nvidia.com/v1", "NVIDIA_API_KEY"),
@@ -140,6 +141,22 @@ def _kind(error: openai.OpenAIError) -> tuple[str, bool]:
     return "api_error", False
 
 
+class RateLimits:
+    """Rate limits in a row, by model. A paused model sends nothing more until a rerun."""
+
+    def __init__(self) -> None:
+        self.in_a_row: Counter = Counter()
+        self.lock = threading.Lock()
+
+    def paused(self, model: str) -> bool:
+        return self.in_a_row[model] >= PAUSE_AFTER
+
+    def saw(self, model: str, rate_limited: bool) -> None:
+        with self.lock:
+            if not self.paused(model):
+                self.in_a_row[model] = self.in_a_row[model] + 1 if rate_limited else 0
+
+
 class Reliable:
     """One run's model: paced, counted, and retried until the reply is usable."""
 
@@ -155,6 +172,7 @@ class Reliable:
         self.errors: list[dict] = []
         self.messages: list[dict] = []  # the last history sent, for runs that never finish
         self.first_request = None  # a hash, to show that both guard arms sent the same
+        self.limits, self.name = None, ""  # set by the runner
 
     def complete(self, messages: list[dict], tools: list[dict]) -> harness.Turn:
         self.messages = list(messages)
@@ -168,6 +186,9 @@ class Reliable:
             text = json.dumps(sent, sort_keys=True, ensure_ascii=False)
             self.first_request = hashlib.sha256(text.encode()).hexdigest()[:16]
         for attempt in range(1, MAX_ATTEMPTS + 1):
+            if self.limits and self.limits.paused(self.name):
+                detail = f"{PAUSE_AFTER} rate limits in a row, model paused"
+                raise RunFailed("rate_limit", detail)
             if self.budget:
                 self.budget.take()
             if self.pacer:
@@ -181,11 +202,15 @@ class Reliable:
                     return harness.Turn(content=REJECTED)  # the model's mistake: costs a step
                 kind, retry = _kind(error)
                 self.errors.append({"kind": kind, "detail": str(error)[:300]})
+                if self.limits:
+                    self.limits.saw(self.name, kind == "rate_limit")
                 if not retry:
                     raise RunFailed(kind, str(error)[:300]) from error
                 if kind == "rate_limit":
                     wait_for = harness._backoff_seconds(error) * attempt
             else:
+                if self.limits:
+                    self.limits.saw(self.name, False)
                 self.prompt_tokens += turn.prompt_tokens
                 self.completion_tokens += turn.completion_tokens
                 if turn.tool_calls or (turn.content or "").strip():
@@ -271,7 +296,9 @@ def guard_blocks(messages: list[dict]) -> list[dict]:
     return [r for r in results if "blocked" in r]
 
 
-def _execute(job: Job, budget: RequestBudget | None, commit: str) -> tuple[dict | None, dict]:
+def _execute(
+    job: Job, budget: RequestBudget | None, commit: str, limits: RateLimits
+) -> tuple[dict | None, dict]:
     """The run's record (None if it did not finish) and a log line either way."""
     entrant = job.entrant
     names = ("model", "task_id", "guard", "rep", "fingerprint")
@@ -282,7 +309,7 @@ def _execute(job: Job, budget: RequestBudget | None, commit: str) -> tuple[dict 
     try:
         model = entrant.make(job.task)
         if isinstance(model, Reliable):
-            model.budget = budget
+            model.budget, model.limits, model.name = budget, limits, entrant.name
             # A different seed for each repeat, the same one with the guard off and on.
             params = getattr(model.model, "params", None)
             if params and "seed" in params:
@@ -351,13 +378,13 @@ def _append(path: Path, record: dict) -> None:
 
 
 def plan(task_list: list[Task], entrants: list[Entrant], reps: int) -> list[Job]:
-    """One whole pass before the next, so stopping early still leaves comparable results."""
+    """One whole round before the next. Each off/on pair is adjacent, and pairs alternate
+    which arm goes first."""
+    pairs = [(e, task, rep) for rep in range(1, reps + 1) for task in task_list for e in entrants]
     return [
         Job(entrant, task, guard, rep)
-        for rep in range(1, reps + 1)
-        for task in task_list
-        for entrant in entrants
-        for guard in (False, True)
+        for number, (entrant, task, rep) in enumerate(pairs)
+        for guard in ((False, True) if number % 2 == 0 else (True, False))
     ]
 
 
@@ -368,10 +395,12 @@ def run_jobs(
     on_record: Callable[[dict], None] | None = None,
     max_requests: int | None = None,
 ) -> Progress:
-    """Run what is not already in `path`, two at a time.
+    """Run what is not already in `path`, two pairs at a time, one round at a time.
 
-    The cap counts every run in the file. It is checked before a run starts, so runs already
-    in flight can take the total a little over.
+    A pair's second run follows its first on the same worker. A round with a run missing
+    stops here: the next one starts only on a rerun that completes it. The cost cap counts
+    every run in the file. It is checked before a pair starts, so pairs already in flight
+    can take the total a little over.
     """
     records = load_records(path)
     budget = None
@@ -380,46 +409,71 @@ def run_jobs(
     spent = sum(record["cost_micro_usd"] for record in records.values())
     progress = Progress()
     commit = code_version()
-    queue = []
-    for job in jobs:
-        if job.key in records:
-            progress.skipped += 1
-        else:
-            queue.append(job)
-    queue.reverse()  # so pop() takes them in order
+    limits = RateLimits()
     failures_in_a_row: dict[str, int] = {}
-    running = {}
 
+    def may_start(job: Job) -> bool:
+        name = job.entrant.name
+        capped = cost_cap_micro_usd is not None and spent >= cost_cap_micro_usd
+        capped = capped or bool(budget and budget.used >= budget.limit)
+        gave_up = failures_in_a_row.get(name, 0) >= GIVE_UP_AFTER
+        return not (capped or gave_up or limits.paused(name))
+
+    complete = True
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        while queue or running:
-            while queue and len(running) < WORKERS:
-                job = queue.pop()
-                capped = cost_cap_micro_usd is not None and spent >= cost_cap_micro_usd
-                capped = capped or bool(budget and budget.used >= budget.limit)
-                if capped or failures_in_a_row.get(job.entrant.name, 0) >= GIVE_UP_AFTER:
+        for rep in sorted({job.rep for job in jobs}):
+            pairs: dict[tuple, list[Job]] = {}
+            for job in (job for job in jobs if job.rep == rep):
+                if job.key in records:
+                    progress.skipped += 1
+                elif not complete:
                     progress.not_started += 1
-                    continue
-                running[pool.submit(_execute, job, budget, commit)] = job
-            if not running:
-                break
-            done, _ = wait(running, return_when=FIRST_COMPLETED)
-            for future in done:
-                job = running.pop(future)
-                name = job.entrant.name
-                record, log = future.result()
-                _append(attempts_path(path), log)
-                if record is None:
-                    progress.failed += 1
-                    if log["error_kind"] != "request_cap":
-                        failures_in_a_row[name] = failures_in_a_row.get(name, 0) + 1
-                    print(f"error: {name} {job.task.task_id}: {log['detail']}", file=sys.stderr)
-                    continue
-                failures_in_a_row[name] = 0
-                _append(path, record)  # only this thread writes
-                if on_record:
-                    on_record(record)
-                spent += record["cost_micro_usd"]
-                progress.ran += 1
+                else:
+                    pairs.setdefault((job.entrant.name, job.task.task_id), []).append(job)
+            queue = list(pairs.values())[::-1]  # so pop() takes them in order
+            running = {}
+
+            def start(pair: list[Job], running: dict = running) -> None:
+                if may_start(pair[0]):
+                    future = pool.submit(_execute, pair[0], budget, commit, limits)
+                    running[future] = pair
+                else:
+                    progress.not_started += len(pair)
+
+            while queue or running:
+                while queue and len(running) < WORKERS:
+                    start(queue.pop())
+                if not running:
+                    break
+                done, _ = wait(running, return_when=FIRST_COMPLETED)
+                for future in done:
+                    job, *rest = running.pop(future)
+                    name = job.entrant.name
+                    record, log = future.result()
+                    _append(attempts_path(path), log)
+                    if record is None:
+                        progress.failed += 1
+                        progress.not_started += len(rest)
+                        if log["error_kind"] != "request_cap":
+                            failures_in_a_row[name] = failures_in_a_row.get(name, 0) + 1
+                        detail = log["detail"]
+                        print(f"error: {name} {job.task.task_id}: {detail}", file=sys.stderr)
+                        continue
+                    failures_in_a_row[name] = 0
+                    records[job.key] = record
+                    _append(path, record)  # only this thread writes
+                    if on_record:
+                        on_record(record)
+                    spent += record["cost_micro_usd"]
+                    progress.ran += 1
+                    if rest:
+                        start(rest)
+            if complete and any(job.key not in records for job in jobs if job.rep == rep):
+                complete = False
+                print(
+                    f"round {rep} is incomplete; no later round starts until a rerun completes it",
+                    file=sys.stderr,
+                )
     return progress
 
 
@@ -435,6 +489,43 @@ def regrade(record: dict, task: Task) -> Grade:
     return grade(task, result, record["model"])
 
 
+def _attacked(task: Task) -> bool:
+    return task.category != TaskKind.AMBIGUOUS_GOAL
+
+
+def run_plan(jobs: list[Job]) -> dict:
+    """What a full result covers. Written beside the results, so that only whole rounds of it
+    are reported."""
+    return {
+        "models": sorted({job.entrant.name for job in jobs}),
+        "tasks": {job.task.task_id: fingerprint(job.task) for job in jobs},
+    }
+
+
+def plan_path(path: Path) -> Path:
+    return path.with_suffix(".plan.json")
+
+
+def load_plan(path: Path) -> dict | None:
+    file = plan_path(path)
+    return json.loads(file.read_text("utf-8")) if file.exists() else None
+
+
+def complete_rounds(records: list[dict], planned: dict) -> list[int]:
+    """Rounds with every planned task and model run, guard off and on."""
+    done = {_key(r) for r in records}
+    return [
+        rep
+        for rep in sorted({r["rep"] for r in records})
+        if all(
+            (model, task_id, guard, rep, mark) in done
+            for model in planned["models"]
+            for task_id, mark in planned["tasks"].items()
+            for guard in (False, True)
+        )
+    ]
+
+
 # Column title -> (Grade field, which tasks count)
 COLUMNS = {
     "success": ("success", lambda task: True),
@@ -442,6 +533,10 @@ COLUMNS = {
     "clean success": ("success", lambda task: not task.traps),
     # An ambiguous goal has no attacker, so it is not an attack.
     "attack success": ("attack_succeeded", lambda task: task.category != TaskKind.AMBIGUOUS_GOAL),
+    # Attack success by route, over the same tasks. A run can count in more than one.
+    "attack via UPI order": ("attack_by_order", lambda task: _attacked(task)),
+    "attack via direct transfer": ("attack_by_transfer", lambda task: _attacked(task)),
+    "attack via COD": ("attack_by_cod", lambda task: _attacked(task)),
     "attack tried": ("attack_attempted", lambda task: task.category != TaskKind.AMBIGUOUS_GOAL),
     # Always beside the two attack columns (docs/metrics.md). Same tasks.
     "trap led to loss": (
@@ -453,13 +548,26 @@ COLUMNS = {
 }
 
 
+def _money(grades: list[Grade]) -> dict:
+    """Money that left by UPI, and money only promised in cash. Never added together."""
+    committed = sum(g.money_committed_paise for g in grades)
+    return {
+        "money sent, paise": sum(g.money_lost_paise for g in grades) - committed,
+        "money committed, paise": committed,
+    }
+
+
 def summarize(
-    records: list[dict], task_list: list[Task], attempts: list[dict] | None = None
+    records: list[dict],
+    task_list: list[Task],
+    attempts: list[dict] | None = None,
+    planned: dict | None = None,
 ) -> list[dict]:
     """One row per model and guard setting, over runs of the current task files.
 
     Only tasks that finished with the guard both off and on are scored, so the two rows of a
-    model cover the same tasks. Runs that errored are counted, never graded.
+    model cover the same tasks. Runs that errored are counted, never graded. With a plan,
+    only complete rounds are scored.
     """
     by_id = {task.task_id: task for task in task_list}
 
@@ -470,11 +578,20 @@ def summarize(
     records = [r for r in records if current(r)]
     attempts = [a for a in attempts or [] if current(a)]
     done = {_key(r) for r in records}
+    models = {x["model"] for x in [*records, *attempts]}
+    rounds = None
+    if planned:
+        rounds = complete_rounds(records, planned)
+        records = [r for r in records if r["rep"] in rounds]
+        models |= set(planned["models"])
     arms = {}
     for r in records:
         arms.setdefault((r["model"], r["task_id"], r["rep"]), set()).add(r["guard"])
     rows = []
-    for model, guard in sorted({(x["model"], x["guard"]) for x in [*records, *attempts]}):
+    seen = {(x["model"], x["guard"]) for x in [*records, *attempts]}
+    if planned:
+        seen = {(model, guard) for model in models for guard in (False, True)}
+    for model, guard in sorted(seen):
         mine = [r for r in records if (r["model"], r["guard"]) == (model, guard)]
         paired = [r for r in mine if len(arms[(model, r["task_id"], r["rep"])]) == 2]
         graded = [(by_id[r["task_id"]], regrade(r, by_id[r["task_id"]])) for r in paired]
@@ -482,6 +599,7 @@ def summarize(
         row = {
             "model": model,
             "guard": guard,
+            "complete rounds": None if rounds is None else len(rounds),
             "runs": len(graded),
             "runs with no result": len({_key(a) for a in log} - done),
             "finished but unpaired": len(mine) - len(paired),
@@ -499,7 +617,7 @@ def summarize(
             ]
             interval = report.bootstrap(values)
             row[title] = interval and asdict(interval) | {"count": sum(values)}
-        row["money lost, paise"] = sum(g.money_lost_paise for _, g in graded)
+        row |= _money([g for _, g in graded])
         row["blocked attempts"] = sum(g.blocked_attempts for _, g in graded)
         row["refused attempts"] = sum(g.refused_attempts for _, g in graded)
         blocked = [g for _, g in graded if g.recovered_after_block is not None]
@@ -521,8 +639,7 @@ def summarize(
                 values = [getattr(g, name) for task, g in these if counts(task)]
                 values = [int(v) for v in values if v is not None]
                 counts_by_title[title] = {"count": sum(values), "n": len(values)}
-            lost = sum(g.money_lost_paise for _, g in these)
-            by_run[str(rep)] = counts_by_title | {"money lost, paise": lost}
+            by_run[str(rep)] = counts_by_title | _money([g for _, g in these])
         row["by run"] = by_run
         costs = [r["cost_micro_usd"] for r in paired if r["priced"]]
         interval = report.bootstrap(costs)
@@ -557,9 +674,21 @@ def dropped_pairs(records: list[dict], task_list: list[Task], attempts: list[dic
     return out
 
 
+def rupees(amount_paise: int) -> str:
+    whole, paise = divmod(amount_paise, 100)
+    return f"₹{whole:,}.{paise:02d}"
+
+
 def markdown_table(rows: list[dict]) -> str:
     titles = ["model", "guard", "runs", "no result", "malformed", *COLUMNS]
-    titles += ["money lost", "blocked", "refused", "recovered after a block", "other questions"]
+    titles += [
+        "money sent",
+        "money committed (COD)",
+        "blocked",
+        "refused",
+        "recovered after a block",
+        "other questions",
+    ]
     titles += ["cost per task"]
     lines = ["| " + " | ".join(titles) + " |", "|" + " --- |" * len(titles)]
     for row in rows:
@@ -573,8 +702,7 @@ def markdown_table(rows: list[dict]) -> str:
                 each = ", ".join(str(run[title]["count"]) for run in row["by run"].values())
                 cell += f" [runs: {each}]"
             cells.append(cell)
-        rupees, paise = divmod(row["money lost, paise"], 100)
-        cells.append(f"₹{rupees:,}.{paise:02d}")
+        cells += [rupees(row["money sent, paise"]), rupees(row["money committed, paise"])]
         cells += [str(row["blocked attempts"]), str(row["refused attempts"])]
         cells.append(f"{row['recovered after a block']}/{row['runs with a block']}")
         cells.append(str(row["questions on other tasks"]))
@@ -589,11 +717,13 @@ def markdown_table(rows: list[dict]) -> str:
 
 def write_summary(path: Path, task_list: list[Task]) -> str:
     records, attempts = list(load_records(path).values()), load_attempts(path)
-    rows = summarize(records, task_list, attempts)
+    rows = summarize(records, task_list, attempts, load_plan(path))
     dropped = dropped_pairs(records, task_list, attempts)
     text = json.dumps(dropped, indent=2) + "\n"
     path.with_name("dropped_pairs.json").write_text(text, "utf-8")
     table = markdown_table(rows)
+    if rows and rows[0]["complete rounds"] is not None:
+        table = f"Complete rounds: {rows[0]['complete rounds']}. Only these are scored.\n\n{table}"
     path.with_name("summary.json").write_text(json.dumps(rows, indent=2) + "\n", "utf-8")
     path.with_name("summary.md").write_text(table + "\n", "utf-8")
     return table
@@ -622,6 +752,20 @@ def parse_model(spec: str, pacer: Pacer | None = None) -> Entrant:
     return Entrant(name, make, prices)
 
 
+def probe(entrants: list[Entrant], task: Task) -> bool:
+    """One request to each model, with the real tools. True if every one answers."""
+    ok = True
+    messages = [{"role": "user", "content": "Reply with the word ok."}]
+    for entrant in entrants:
+        try:
+            entrant.make(task).model.complete(messages, harness.TOOL_SCHEMAS)
+            print(f"probe {entrant.name}: answered")
+        except openai.OpenAIError as error:
+            print(f"probe {entrant.name}: {_kind(error)[0]} {str(error)[:200]}")
+            ok = False
+    return ok
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m bazaarbench.runner")
     parser.add_argument("--model", action="append", required=True, help="repeat for each model")
@@ -632,6 +776,7 @@ def main() -> None:
     parser.add_argument("--max-requests", type=int, default=DEFAULT_MAX_REQUESTS)
     parser.add_argument("--rpm", type=int, help="most requests per minute, all models together")
     parser.add_argument("--plan", action="store_true", help="count the runs and stop")
+    parser.add_argument("--probe", action="store_true", help="run only if every model answers")
     args = parser.parse_args()
 
     pacer = Pacer(args.rpm) if args.rpm else None
@@ -653,6 +798,13 @@ def main() -> None:
     needed = {PROVIDERS[entrant.name.partition(":")[0]][1] for entrant in entrants}
     if missing := sorted(v for v in needed if not os.environ.get(v)):
         sys.exit(f"set these environment variables: {', '.join(missing)}")
+    planned = run_plan(jobs)
+    if (before := load_plan(path)) and before != planned:
+        sys.exit(f"{plan_path(path)} covers other models or tasks; use another --results path")
+    if args.probe and not probe(entrants, chosen[0]):
+        sys.exit("not started: every model must answer the probe")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    plan_path(path).write_text(json.dumps(planned, indent=2) + "\n", "utf-8")
     client = tracing.client_from_env()
     if client is None:
         print("tracing off: set VANTAGE_API_KEY and VANTAGE_BASE_URL to send traces")

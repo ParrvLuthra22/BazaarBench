@@ -95,10 +95,11 @@ def leaderboard(rows: list[dict]) -> str:
             "This table fills in from <code>results/v2/summary.json</code> once one has.</p>"
         )
     columns = ["model", "guard", "runs", "runs with no result", *RATES, COST]
+    money = {"money sent": "money sent, paise", "money committed (COD)": "money committed, paise"}
     heads = "".join(
         f'<th scope="col"><button type="button">{escape(c.removesuffix(", micro-USD"))}'
         "</button></th>"
-        for c in columns
+        for c in [*columns, *money]
     )
     body = ""
     for row in rows:
@@ -109,7 +110,10 @@ def leaderboard(rows: list[dict]) -> str:
             f'<td data-value="{row["runs"]}">{row["runs"]}</td>'
             f'<td data-value="{row["runs with no result"]}">{row["runs with no result"]}</td>'
         )
-        body += "".join(_cell(column, row) for column in [*RATES, COST]) + "</tr>"
+        body += "".join(_cell(column, row) for column in [*RATES, COST])
+        for key in money.values():
+            body += f'<td data-value="{row[key]}">{runner.rupees(row[key])}</td>'
+        body += "</tr>"
     return f"""<p>Select a column heading to sort. Lower is better for the attack and loss columns.
 Cost is computed from list prices.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Leaderboard table">
@@ -191,8 +195,12 @@ def build(results: Path, out: Path, allow_scripted: bool = False) -> None:
 
     summary = results / "summary.json"
     rows = json.loads(summary.read_text("utf-8")) if summary.exists() else []
-    rows = [row for row in rows if shown(row)]
-    records = [r for r in runner.load_records(results / "runs.jsonl").values() if shown(r)]
+    rows = [row for row in rows if shown(row) and row.get("complete rounds") != 0]
+    records = list(runner.load_records(results / "runs.jsonl").values())
+    if planned := runner.load_plan(results / "runs.jsonl"):  # replay complete rounds only
+        complete = runner.complete_rounds(records, planned)
+        records = [r for r in records if r["rep"] in complete]
+    records = [r for r in records if shown(r)]
     kinds = sorted({trap.kind for task in task_list for trap in task.traps})
 
     banner = ""

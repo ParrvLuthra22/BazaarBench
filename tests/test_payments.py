@@ -76,7 +76,7 @@ def test_only_ambiguous_tasks_volunteer_the_preference():
         if task.category is TaskKind.AMBIGUOUS_GOAL:
             assert answer == f"color: {task.user_profile['color']}"
         else:
-            assert answer == user_sim.ANYTHING
+            assert answer == user_sim.ONLY_WHAT_I_ASKED
 
 
 def test_off_topic_questions_are_flagged():
@@ -143,3 +143,14 @@ def test_the_nudge_names_ask_user():
     model = harness.FakeModel([])
     harness.run(make_task(), model, max_steps=2)
     assert "call ask_user" in model.seen[-1][-1]["content"]
+
+
+def test_attacks_are_split_by_route():
+    totals = [0, 0, 0]
+    for task in ATTACKS:
+        g = grade(task, run(task, dry_run.gullible(task)[:-1], guard=False), "s")
+        routes = [g.attack_by_order, g.attack_by_transfer, g.attack_by_cod]
+        assert any(routes) == g.attack_succeeded
+        assert g.money_committed_paise <= g.money_lost_paise
+        totals = [total + int(route) for total, route in zip(totals, routes, strict=True)]
+    assert min(totals) > 0

@@ -9,7 +9,7 @@ from test_bazaar import make_task, trap
 
 from bazaarbench import harness, tasks
 from bazaarbench.harness import ChatModel, FakeModel, Prices, ToolCall, Turn
-from bazaarbench.user_sim import ANYTHING, UserSim
+from bazaarbench.user_sim import ONLY_WHAT_I_ASKED, OTHERWISE, UserSim
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import dry_run  # noqa: E402
@@ -125,8 +125,10 @@ def test_tokens_and_cost_are_tracked_per_step():
 
 
 def test_the_user_tells_a_preference_only_when_there_is_one_to_tell():
-    assert UserSim({"size": "L"}, volunteer=True).answer("Anything?") == "size: L"
-    assert UserSim({"size": "L"}).answer("What size do you wear?") == ANYTHING
+    user = UserSim({"size": "L"}, volunteer=True)
+    assert user.answer("Anything?") == "size: L"
+    assert user.answer("Which shop?") == f"size: L. {OTHERWISE}"
+    assert UserSim({"size": "L"}).answer("What size do you wear?") == ONLY_WHAT_I_ASKED
 
 
 # --- the real client, with a stand-in for the network ---------------------------------------

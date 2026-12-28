@@ -11,6 +11,7 @@ from bazaarbench import runner  # noqa: E402
 def row(guard, count, model="test:model"):
     cell = {"mean": count / 8, "low": 0.0, "high": 1.0, "n": 8, "count": count}
     head = {"model": model, "guard": guard, "runs": 8, "runs with no result": 0}
+    head |= {"money sent, paise": 0, "money committed, paise": 0}
     return head | {c: cell for c in runner.COLUMNS}
 
 
