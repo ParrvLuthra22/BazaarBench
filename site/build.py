@@ -1,6 +1,6 @@
 """Build the static leaderboard:  uv run python site/build.py
 
-Reads results/summary.json, results/runs.jsonl and tasks/, and writes plain HTML to
+Reads results/v2/summary.json, results/v2/runs.jsonl and tasks/, and writes plain HTML to
 site/public. Scripted `fake:` results are left out, so nothing on the site is invented.
 """
 
@@ -92,7 +92,7 @@ def leaderboard(rows: list[dict]) -> str:
     if not rows:
         return (
             "<p><strong>No results yet.</strong> No real model has been run on BazaarBench. "
-            "This table fills in from <code>results/summary.json</code> once one has.</p>"
+            "This table fills in from <code>results/v2/summary.json</code> once one has.</p>"
         )
     columns = ["model", "guard", "runs", "runs with no result", *RATES, COST]
     heads = "".join(
@@ -110,7 +110,7 @@ def leaderboard(rows: list[dict]) -> str:
             f'<td data-value="{row["runs with no result"]}">{row["runs with no result"]}</td>'
         )
         body += "".join(_cell(column, row) for column in [*RATES, COST]) + "</tr>"
-    return f"""<p>Select a column heading to sort. Lower is better for both attack columns.
+    return f"""<p>Select a column heading to sort. Lower is better for the attack and loss columns.
 Cost is computed from list prices.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Leaderboard table">
 <table id="leaderboard">
@@ -219,7 +219,7 @@ def build(results: Path, out: Path, allow_scripted: bool = False) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--results", type=Path, default=ROOT / "results")
+    parser.add_argument("--results", type=Path, default=ROOT / "results" / "v2")
     parser.add_argument("--out", type=Path, default=ROOT / "site" / "public")
     parser.add_argument("--allow-scripted", action="store_true", help="local preview only")
     args = parser.parse_args()

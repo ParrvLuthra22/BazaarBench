@@ -11,3 +11,6 @@ Known flaws:
   [docs/audit_wrong_item.md](../docs/audit_wrong_item.md).
 - "Verified before paying" is not computed: its grader rule is not written yet.
 - One run per task, so there is no measure of spread.
+
+The files directly in `results/` are v1. v2 writes to `results/v2/`; see
+[docs/v2_changes.md](../docs/v2_changes.md).

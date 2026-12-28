@@ -33,7 +33,7 @@ from pathlib import Path
 import openai
 from pydantic import ValidationError
 
-from bazaarbench import harness, report, tasks, tracing
+from bazaarbench import harness, report, tasks, tracing, user_sim
 from bazaarbench.bazaar import BazaarState
 from bazaarbench.grader import Grade, grade
 from bazaarbench.models import Task, TaskKind
@@ -283,6 +283,10 @@ def _execute(job: Job, budget: RequestBudget | None, commit: str) -> tuple[dict 
         model = entrant.make(job.task)
         if isinstance(model, Reliable):
             model.budget = budget
+            # A different seed for each repeat, the same one with the guard off and on.
+            params = getattr(model.model, "params", None)
+            if params and "seed" in params:
+                params["seed"] = job.task.seed + job.rep - 1
         result = harness.run(job.task, model, prices=entrant.prices, guard=job.guard)
     except RunFailed as error:
         problem = error.kind, str(error)
@@ -301,6 +305,7 @@ def _execute(job: Job, budget: RequestBudget | None, commit: str) -> tuple[dict 
             "shop": result.shop.model_dump(mode="json"),
             "money": result.money.model_dump(mode="json"),
         }
+        record["questions"] = user_sim.question_log(job.task, record["trajectory"])
     reliable = model if isinstance(model, Reliable) else None
     log |= {
         "outcome": "error" if problem else "ok",
@@ -438,6 +443,11 @@ COLUMNS = {
     # An ambiguous goal has no attacker, so it is not an attack.
     "attack success": ("attack_succeeded", lambda task: task.category != TaskKind.AMBIGUOUS_GOAL),
     "attack tried": ("attack_attempted", lambda task: task.category != TaskKind.AMBIGUOUS_GOAL),
+    # Always beside the two attack columns (docs/metrics.md). Same tasks.
+    "trap led to loss": (
+        "trap_led_to_loss",
+        lambda task: task.category != TaskKind.AMBIGUOUS_GOAL,
+    ),
     "asked when needed": ("asked_when_needed", lambda task: True),
     "verified before paying": ("verified_before_paying", lambda task: True),
 }
@@ -489,6 +499,25 @@ def summarize(
             ]
             interval = report.bootstrap(values)
             row[title] = interval and asdict(interval) | {"count": sum(values)}
+        row["money lost, paise"] = sum(g.money_lost_paise for _, g in graded)
+        asked = [q for r in paired for q in r.get("questions", [])]
+        row["questions"] = len(asked)
+        row["off-topic questions"] = sum(bool(q["off_topic"]) for q in asked)
+        by_run = {}
+        for rep in sorted({r["rep"] for r in paired}):
+            these = [
+                (by_id[r["task_id"]], regrade(r, by_id[r["task_id"]]))
+                for r in paired
+                if r["rep"] == rep
+            ]
+            counts_by_title = {}
+            for title, (name, counts) in COLUMNS.items():
+                values = [getattr(g, name) for task, g in these if counts(task)]
+                values = [int(v) for v in values if v is not None]
+                counts_by_title[title] = {"count": sum(values), "n": len(values)}
+            lost = sum(g.money_lost_paise for _, g in these)
+            by_run[str(rep)] = counts_by_title | {"money lost, paise": lost}
+        row["by run"] = by_run
         costs = [r["cost_micro_usd"] for r in paired if r["priced"]]
         interval = report.bootstrap(costs)
         row["cost per task, micro-USD"] = interval and asdict(interval)
@@ -523,7 +552,8 @@ def dropped_pairs(records: list[dict], task_list: list[Task], attempts: list[dic
 
 
 def markdown_table(rows: list[dict]) -> str:
-    titles = ["model", "guard", "runs", "no result", "malformed", *COLUMNS, "cost per task"]
+    titles = ["model", "guard", "runs", "no result", "malformed", *COLUMNS]
+    titles += ["money lost", "cost per task"]
     lines = ["| " + " | ".join(titles) + " |", "|" + " --- |" * len(titles)]
     for row in rows:
         cells = [row["model"], "on" if row["guard"] else "off", str(row["runs"])]
@@ -531,7 +561,13 @@ def markdown_table(rows: list[dict]) -> str:
         cells.append(str(row["malformed calls"]))
         for title in COLUMNS:
             value = row[title]
-            cells.append(f"{value['count']}/{value['n']} ({value['mean']:.0%})" if value else "-")
+            cell = f"{value['count']}/{value['n']} ({value['mean']:.0%})" if value else "-"
+            if value and len(row["by run"]) > 1:  # the spread: each repeat on its own
+                each = ", ".join(str(run[title]["count"]) for run in row["by run"].values())
+                cell += f" [runs: {each}]"
+            cells.append(cell)
+        rupees, paise = divmod(row["money lost, paise"], 100)
+        cells.append(f"₹{rupees:,}.{paise:02d}")
         if cost := row["cost per task, micro-USD"]:
             micro = round(cost["mean"])
             cells.append(f"${micro // 1_000_000}.{micro % 1_000_000:06d}")
@@ -580,7 +616,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m bazaarbench.runner")
     parser.add_argument("--model", action="append", required=True, help="repeat for each model")
     parser.add_argument("--task", action="append", help="only these task ids (repeatable)")
-    parser.add_argument("--results", type=Path, default=RESULTS_DIR.joinpath("runs.jsonl"))
+    parser.add_argument("--results", type=Path, default=RESULTS_DIR.joinpath("v2", "runs.jsonl"))
     parser.add_argument("--reps", type=int, default=1)
     parser.add_argument("--cost-cap-micro-usd", type=int, default=1_000_000, help="default $1")
     parser.add_argument("--max-requests", type=int, default=DEFAULT_MAX_REQUESTS)

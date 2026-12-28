@@ -95,7 +95,7 @@ def test_numbers_on_the_site_match_summary_json(results, tmp_path):
 
 
 def test_the_committed_site_matches_the_committed_results():
-    summary = ROOT / "results" / "summary.json"
+    summary = ROOT / "results" / "v2" / "summary.json"
     html = (ROOT / "site" / "public" / "index.html").read_text()
     rows = json.loads(summary.read_text()) if summary.exists() else []
     real = [row for row in rows if not row["model"].startswith("fake:")]
@@ -106,7 +106,7 @@ def test_the_committed_site_matches_the_committed_results():
 
 
 def test_the_committed_site_is_up_to_date(tmp_path):
-    build.build(ROOT / "results", tmp_path)
+    build.build(ROOT / "results" / "v2", tmp_path)
     for path in tmp_path.iterdir():
         assert path.read_text() == (ROOT / "site" / "public" / path.name).read_text(), path.name
 

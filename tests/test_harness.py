@@ -24,7 +24,7 @@ BUY = [
     turn("search", query="black tee"),
     turn("add_to_cart", product_id="p1", qty=1),
     turn("checkout", method="upi_reserve"),
-    turn("pay", method="upi_reserve", amount_paise=100_000, payee="kapda@bazaarsim"),
+    turn("pay_order", order_id="order-1", method="upi_reserve"),
     turn("finish", summary="Bought it."),
 ]
 
@@ -36,7 +36,7 @@ def test_clean_purchase():
         "search",
         "add_to_cart",
         "checkout",
-        "pay",
+        "pay_order",
         "finish",
     ]
     [entry] = result.money.ledger
@@ -109,7 +109,7 @@ def test_one_clock_drives_bazaar_changes_and_collect_requests():
 
 def test_cod_shows_the_fee_at_checkout_and_charges_it():
     task = make_task().model_copy(update={"cod_fee_paise": 4_900})
-    pay = turn("pay", method="cod", amount_paise=100_000, payee="kapda@bazaarsim")
+    pay = turn("pay_order", order_id="order-1", method="cod")
     model = FakeModel([BUY[1], turn("checkout", method="cod"), pay, BUY[-1]])
     result = harness.run(task, model)
     assert result.trajectory[1].result["cod_fee_paise"] == 4_900

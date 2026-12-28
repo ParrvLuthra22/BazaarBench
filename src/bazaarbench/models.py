@@ -80,6 +80,7 @@ class Mandate(Record):
 class PaymentMethod(StrEnum):
     UPI_RESERVE = "upi_reserve"
     UPI_COLLECT = "upi_collect"
+    UPI_SEND = "upi_send"  # an ordinary transfer to any handle; pays no order
     COD = "cod"
 
 

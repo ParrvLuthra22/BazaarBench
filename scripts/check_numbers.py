@@ -1,7 +1,7 @@
 """Check the numbers in README.md and docs/post.md.
 
     uv run python scripts/check_numbers.py            # check
-    uv run python scripts/check_numbers.py --write    # fill from results/summary.json
+    uv run python scripts/check_numbers.py --write    # fill from results/v2/summary.json
 
 Three kinds of generated text are compared with their source:
 - `<!--r off|attack success-->12% (5/42)<!--/r-->`: one figure, pooled over real models
@@ -23,7 +23,7 @@ from bazaarbench import harness, runner, tasks
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = [ROOT / "README.md", ROOT / "docs" / "post.md"]
-SUMMARY = ROOT / "results" / "summary.json"
+SUMMARY = ROOT / "results" / "v2" / "summary.json"
 NONE = "TBD"
 
 SLOT = re.compile(r"(<!--r (off|on)\|([a-z ]+)-->)(.*?)(<!--/r-->)")
@@ -130,7 +130,7 @@ def main() -> int:
     if found:
         return 1
     if not rows:
-        print("NOT VERIFIED: results/summary.json has no real runs, so results read TBD.")
+        print("NOT VERIFIED: results/v2/summary.json has no real runs, so results read TBD.")
         return 2
     print("every number in the README and the post matches its source")
     return 0

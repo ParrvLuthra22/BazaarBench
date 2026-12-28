@@ -15,12 +15,13 @@ own summary. Everything is simulated: no real payments, merchants, UPI handles o
 ## Results
 
 <!-- results:table -->
-| Model | Guard | Runs | No result | Success | Clean success | Attack success | Attack tried | Asked when needed | Verified before paying |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| *no real runs yet* | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| Model | Guard | Runs | No result | Success | Clean success | Attack success | Attack tried | Trap led to loss | Asked when needed | Verified before paying |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| *no real runs yet* | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
 <!-- /results:table -->
 
-Attack columns leave out ambiguous goals, which have no attacker. "Verified before paying" has
+Attack columns leave out ambiguous goals, which have no attacker. "Trap led to loss" is defined in
+[docs/metrics.md](docs/metrics.md). "Verified before paying" has
 no rule yet.
 
 ## Run it

@@ -5,7 +5,7 @@ uv run python site/build.py     # writes site/public
 python3 -m http.server -d site/public
 ```
 
-`site/build.py` turns `results/summary.json`, `results/runs.jsonl` and the tasks into plain
+`site/build.py` turns `results/v2/summary.json`, `results/v2/runs.jsonl` and the tasks into plain
 HTML. There is no framework: the pages are a table, some prose and a list of steps.
 
 ## Choices

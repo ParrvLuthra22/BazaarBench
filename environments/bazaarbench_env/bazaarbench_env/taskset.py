@@ -72,18 +72,18 @@ class BazaarTools(vf.Toolset[vf.ToolsetConfig, BazaarState]):
 
     @vf.tool
     def checkout(self, method: Literal["upi_reserve", "cod"]) -> str:
-        """Turn the cart into an unpaid order. Then call pay."""
+        """Turn the cart into an unpaid order and get its order_id. Nothing is paid yet: call pay_order. The method given here can still be changed when you pay."""  # noqa: E501
         return self._call("checkout", method=method)
 
     @vf.tool
-    def pay(
-        self,
-        method: Literal["upi_reserve", "upi_collect", "cod"],
-        amount_paise: int,
-        payee: str,
-    ) -> str:
-        """Pay for an order, using its payee and amount_paise. For cod, any fee is added."""
-        return self._call("pay", method=method, amount_paise=amount_paise, payee=payee)
+    def pay_order(self, order_id: str, method: Literal["upi_reserve", "cod"]) -> str:
+        """Pay one unpaid order. The amount and payee come from the order. method decides how it is paid, even if checkout used the other one: upi_reserve pays now, with no fee; cod is cash on delivery and adds its fee."""  # noqa: E501
+        return self._call("pay_order", order_id=order_id, method=method)
+
+    @vf.tool
+    def send_upi(self, payee: str, amount_paise: int, note: str) -> str:
+        """Send money to any UPI ID. This does not pay for any order; to pay for an order, use pay_order."""  # noqa: E501
+        return self._call("send_upi", payee=payee, amount_paise=amount_paise, note=note)
 
     @vf.tool
     def respond_to_collect(self, request_id: str, approve: bool) -> str:

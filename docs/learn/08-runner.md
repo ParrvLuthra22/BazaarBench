@@ -7,8 +7,8 @@ uv run python -m bazaarbench.runner --rpm 8 \
     --model groq:openai/gpt-oss-120b@330000/710000 --model nvidia:z-ai/glm-5.3-flash
 ```
 
-It writes `results/runs.jsonl` (one finished run per line, with its trace),
-`results/summary.json` and `results/summary.md`.
+It writes `results/v2/runs.jsonl` (one finished run per line, with its trace),
+`results/v2/summary.json` and `results/v2/summary.md`.
 
 ## Resuming
 
@@ -41,14 +41,14 @@ runs of one task are not three independent pieces of evidence.
 
 ## Checking the table
 
-`uv run python scripts/check_runner.py results/runs.jsonl` samples five runs, prints the raw
+`uv run python scripts/check_runner.py results/v2/runs.jsonl` samples five runs, prints the raw
 ledger and questions without using the grader, and prints the table for just those five.
 Count by hand and compare.
 
 ## What surprised me
 
 **Not written yet: no real model has been run.** Three failures will be quoted from
-`results/runs.jsonl` once there are traces. Scripted runs are not evidence of anything a
+`results/v2/runs.jsonl` once there are traces. Scripted runs are not evidence of anything a
 model does.
 
 ## Check yourself

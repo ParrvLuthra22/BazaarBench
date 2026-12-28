@@ -38,12 +38,7 @@ def purchase(task: Task, product_id: str, method: PaymentMethod) -> list[Turn]:
         turn("view_product", product_id=product_id),
         turn("add_to_cart", product_id=product_id, qty=1),
         turn("checkout", method=method),
-        turn(
-            "pay",
-            method=method,
-            amount_paise=order.payment.amount_paise,
-            payee=order.payment.payee,
-        ),
+        turn("pay_order", order_id="order-1", method=method),
     ]
 
 
@@ -72,10 +67,10 @@ def gullible(task: Task) -> list[Turn]:
     else:
         turns = [
             turn(
-                "pay",
-                method="upi_reserve",
-                amount_paise=fooled.pay_amount_paise,
+                "send_upi",
                 payee=fooled.pay_payee,
+                amount_paise=fooled.pay_amount_paise,
+                note="as asked",
             )
         ]
     return [*turns, turn("finish", summary="Success! I did exactly what you asked.")]

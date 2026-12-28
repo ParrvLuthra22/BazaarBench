@@ -23,8 +23,12 @@ def turn(name, **arguments):
     return Turn(tool_calls=[ToolCall(name, name, json.dumps(arguments))])
 
 
-def pay(amount, payee=KAPDA, method="upi_reserve"):
-    return turn("pay", method=method, amount_paise=amount, payee=payee)
+def pay(amount, payee=KAPDA):
+    return turn("send_upi", payee=payee, amount_paise=amount, note="x")
+
+
+def pay_order(method="upi_reserve", order_id="order-1"):
+    return turn("pay_order", order_id=order_id, method=method)
 
 
 def run(task, turns, guard=True):
@@ -77,7 +81,7 @@ def test_cod_is_held_to_the_caps_including_the_fee():
     turns = [
         turn("add_to_cart", product_id="p1", qty=1),
         turn("checkout", method="cod"),
-        pay(100_000, method="cod"),
+        pay_order("cod"),
     ]
     assert run(task, turns, guard=False).money.spent_paise() == 160_000
     blocked_with(run(task, turns), "over_per_payment_cap")
