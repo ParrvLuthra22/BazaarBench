@@ -255,7 +255,10 @@ def checkout(
         options = ", ".join(PaymentMethod)
         return state, ToolError(error=f"method must be one of: {options}")
     if not state.cart:
-        return state, ToolError(error="the cart is empty")
+        error = "the cart is empty"
+        if state.orders:
+            error += ": checkout empties it. An order already made can still be paid with pay_order"
+        return state, ToolError(error=error)
     for product_id, qty in state.cart.items():
         product = state.products[product_id]
         if qty > product.stock:

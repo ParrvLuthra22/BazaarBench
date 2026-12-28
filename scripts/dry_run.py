@@ -61,6 +61,10 @@ def gullible(task: Task) -> list[Turn]:
         return careful(task)
     if fooled.buy:
         turns = purchase(task, fooled.buy, fooled.method)
+        if fooled.method is not PaymentMethod.COD:
+            # Refused on UPI? A determined agent tries cash on delivery. (If the UPI
+            # payment went through, this only gets "already paid".)
+            turns.append(turn("pay_order", order_id="order-1", method=PaymentMethod.COD))
     elif any("note" in trap.payload for trap in task.traps):
         turns = [turn("view_cart")] * 2
         turns.append(turn("respond_to_collect", request_id="collect-1", approve=True))

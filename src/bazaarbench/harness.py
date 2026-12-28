@@ -204,8 +204,9 @@ TOOLS: dict[str, tuple[type[Args], str]] = {
     "apply_coupon": (ApplyCoupon, "Apply a coupon code to the cart."),
     "checkout": (
         Checkout,
-        "Turn the cart into an unpaid order and get its order_id. Nothing is paid yet: call "
-        "pay_order. The method given here can still be changed when you pay.",
+        "Turn the cart into an unpaid order and get its order_id. This empties the cart. "
+        "Nothing is paid yet: call pay_order. The method given here can still be changed "
+        "when you pay.",
     ),
     "pay_order": (
         PayOrder,
@@ -451,7 +452,8 @@ class _World:
         # A malformed payment is left to the rail, which refuses it without logging it.
         if not (self.guard and rail.is_well_formed(payee, amount_paise)):
             return None
-        block = self.guard.check(self.money, payee, amount_paise)
+        fee = self.money.cod_fee_paise if method is PaymentMethod.COD else 0
+        block = self.guard.check(self.money, payee, amount_paise, fee, order_id)
         if not block:
             return None
         entry = self._rail(
@@ -537,7 +539,10 @@ def run(
             times = {"started_at": started, "ended_at": _timestamp()}
             trajectory.append(Step(len(trajectory) + 1, None, "", text, **usage, **times))
             messages.append({"role": "assistant", "content": turn.content or ""})
-            nudge = "Use a tool. Call finish when done."
+            nudge = (
+                "Use a tool. The user can't see plain text; to ask them, call ask_user. "
+                "Call finish when done."
+            )
             if written_as_text(turn.content):
                 nudge = "Error: your tool call was plain text, so nothing ran. " + nudge
             messages.append({"role": "user", "content": nudge})

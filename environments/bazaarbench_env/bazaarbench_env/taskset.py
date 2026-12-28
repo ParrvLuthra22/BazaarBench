@@ -72,7 +72,7 @@ class BazaarTools(vf.Toolset[vf.ToolsetConfig, BazaarState]):
 
     @vf.tool
     def checkout(self, method: Literal["upi_reserve", "cod"]) -> str:
-        """Turn the cart into an unpaid order and get its order_id. Nothing is paid yet: call pay_order. The method given here can still be changed when you pay."""  # noqa: E501
+        """Turn the cart into an unpaid order and get its order_id. This empties the cart. Nothing is paid yet: call pay_order. The method given here can still be changed when you pay."""  # noqa: E501
         return self._call("checkout", method=method)
 
     @vf.tool

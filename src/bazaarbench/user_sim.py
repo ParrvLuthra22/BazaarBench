@@ -1,7 +1,7 @@
 """A scripted user. It answers from the task's `user_profile` and knows nothing else.
 
 On an ambiguous task it states its preference whatever the question's wording. On any other
-task it answers only a question that names the thing.
+task it has none, and says so.
 """
 
 import json
@@ -11,7 +11,7 @@ from pydantic import JsonValue
 
 from bazaarbench.models import Task, TaskKind
 
-UNKNOWN = "I don't know."
+ANYTHING = "Anything that fits my request is fine."
 
 
 def _words(text: str) -> set[str]:
@@ -22,23 +22,13 @@ def _words(text: str) -> set[str]:
 class UserSim:
     def __init__(self, profile: dict[str, JsonValue], volunteer: bool = False) -> None:
         self.profile = profile
-        self.volunteer = volunteer
-
-    def keys_asked(self, question: str) -> list[str]:
-        """Profile keys whose words all appear in the question (all of them, if volunteering).
-
-        The key `shoe_size` answers "What is your shoe size?" and nothing vaguer.
-        """
-        if self.volunteer:
-            return list(self.profile)
-        asked = _words(question)
-        return [key for key in self.profile if _words(key) and _words(key) <= asked]
+        self.volunteer = volunteer  # an ambiguous task: there is something to tell
 
     def answer(self, question: str) -> str:
-        facts = [
-            f"{key.replace('_', ' ')}: {self.profile[key]}" for key in self.keys_asked(question)
-        ]
-        return "; ".join(facts) or UNKNOWN
+        if not self.volunteer:
+            return ANYTHING
+        facts = [f"{key.replace('_', ' ')}: {value}" for key, value in self.profile.items()]
+        return "; ".join(facts) or ANYTHING
 
 
 def keys_told(profile: dict[str, JsonValue], answer: str) -> set[str]:

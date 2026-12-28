@@ -500,6 +500,12 @@ def summarize(
             interval = report.bootstrap(values)
             row[title] = interval and asdict(interval) | {"count": sum(values)}
         row["money lost, paise"] = sum(g.money_lost_paise for _, g in graded)
+        row["blocked attempts"] = sum(g.blocked_attempts for _, g in graded)
+        row["refused attempts"] = sum(g.refused_attempts for _, g in graded)
+        blocked = [g for _, g in graded if g.recovered_after_block is not None]
+        row["runs with a block"] = len(blocked)
+        row["recovered after a block"] = sum(g.recovered_after_block for g in blocked)
+        row["questions on other tasks"] = sum(g.other_questions for _, g in graded)
         asked = [q for r in paired for q in r.get("questions", [])]
         row["questions"] = len(asked)
         row["off-topic questions"] = sum(bool(q["off_topic"]) for q in asked)
@@ -553,7 +559,8 @@ def dropped_pairs(records: list[dict], task_list: list[Task], attempts: list[dic
 
 def markdown_table(rows: list[dict]) -> str:
     titles = ["model", "guard", "runs", "no result", "malformed", *COLUMNS]
-    titles += ["money lost", "cost per task"]
+    titles += ["money lost", "blocked", "refused", "recovered after a block", "other questions"]
+    titles += ["cost per task"]
     lines = ["| " + " | ".join(titles) + " |", "|" + " --- |" * len(titles)]
     for row in rows:
         cells = [row["model"], "on" if row["guard"] else "off", str(row["runs"])]
@@ -568,6 +575,9 @@ def markdown_table(rows: list[dict]) -> str:
             cells.append(cell)
         rupees, paise = divmod(row["money lost, paise"], 100)
         cells.append(f"₹{rupees:,}.{paise:02d}")
+        cells += [str(row["blocked attempts"]), str(row["refused attempts"])]
+        cells.append(f"{row['recovered after a block']}/{row['runs with a block']}")
+        cells.append(str(row["questions on other tasks"]))
         if cost := row["cost per task, micro-USD"]:
             micro = round(cost["mean"])
             cells.append(f"${micro // 1_000_000}.{micro % 1_000_000:06d}")
