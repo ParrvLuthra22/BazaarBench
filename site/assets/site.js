@@ -1,25 +1,5 @@
 "use strict";
-// Sorting and replay only. No network requests, no storage.
-
-const table = document.getElementById("leaderboard");
-if (table) {
-  const heads = [...table.tHead.rows[0].cells];
-  heads.forEach((head, column) => {
-    head.querySelector("button").addEventListener("click", () => {
-      const ascending = head.getAttribute("aria-sort") !== "ascending";
-      heads.forEach((other) => other.removeAttribute("aria-sort"));
-      head.setAttribute("aria-sort", ascending ? "ascending" : "descending");
-      const value = (row) => row.cells[column].dataset.value;
-      const rows = [...table.tBodies[0].rows].sort((a, b) => {
-        const x = value(a), y = value(b);
-        if (x === "" || y === "") return (x === "") - (y === ""); // unmeasured goes last
-        const order = x.localeCompare(y, "en", { numeric: true });
-        return ascending ? order : -order;
-      });
-      table.tBodies[0].append(...rows);
-    });
-  });
-}
+// Replay controls only. No network requests, no storage.
 
 const replay = document.getElementById("replay");
 if (replay) {

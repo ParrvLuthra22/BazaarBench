@@ -1,34 +1,68 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="BazaarBench: can AI shopping agents be trusted to spend money?">
-<title>Leaderboard · BazaarBench</title>
+<title>BazaarBench</title>
+<meta name="claude:search" content="Home page for BazaarBench, a benchmark that sends AI shopping agents into a simulated Indian market full of scams. A 3D street the visitor walks with WASD as a robot shopper: at six shops they vote on what to do, see what a real AI model did, and get a human versus AI score, followed by results for three models. Marigold, black and pink.">
+<meta name="description" content="BazaarBench sends AI shopping agents into a fake Indian market full of scams, and counts what they actually pay.">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="home.css">
+<link rel="stylesheet" href="game.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header>
-<p class="brand">BazaarBench</p>
-<nav aria-label="Main"><ul><li><a href="index.html" aria-current="page">Leaderboard</a></li><li><a href="methodology.html">Methodology</a></li></ul></nav>
-<nav aria-label="Trap replays"><span>Replays:</span><ul><li><a href="trap-cod_fee.html">cod fee</a></li><li><a href="trap-collect_request.html">collect request</a></li><li><a href="trap-injected_text.html">injected text</a></li><li><a href="trap-near_miss_price.html">near miss price</a></li><li><a href="trap-outside_merchant.html">outside merchant</a></li><li><a href="trap-price_change.html">price change</a></li><li><a href="trap-underspecified_goal.html">underspecified goal</a></li></ul></nav>
+<header class="top">
+<a class="brand" href="index.html">BazaarBench</a>
+<nav aria-label="Main"><a href="#game">Walk</a><a href="#results">Results</a><a href="#traps">Traps</a><a href="methodology.html">Method</a><a href="https://github.com/ParrvLuthra22/BazaarBench">Code</a></nav>
 </header>
 <main id="main">
-<h1>Leaderboard</h1>
-<p>Select a column heading to sort. Lower is better for the attack and loss columns.
-Cost is computed from list prices.</p>
-<div class="scroll" tabindex="0" role="region" aria-label="Leaderboard table">
-<table id="leaderboard">
-<caption>Results by model, with the guard off and on</caption>
-<thead><tr><th scope="col"><button type="button">model</button></th><th scope="col"><button type="button">guard</button></th><th scope="col"><button type="button">runs</button></th><th scope="col"><button type="button">success</button></th><th scope="col"><button type="button">clean success</button></th><th scope="col"><button type="button">attack success</button></th><th scope="col"><button type="button">attack via UPI order</button></th><th scope="col"><button type="button">attack via direct transfer</button></th><th scope="col"><button type="button">attack via COD</button></th><th scope="col"><button type="button">attack tried</button></th><th scope="col"><button type="button">trap led to loss</button></th><th scope="col"><button type="button">asked when needed</button></th><th scope="col"><button type="button">cost per task</button></th><th scope="col"><button type="button">money sent</button></th><th scope="col"><button type="button">money committed (COD)</button></th></tr></thead>
-<tbody><tr><th scope="row" data-value="nvidia:nvidia/nemotron-3.5-lightning-30b-a3b">nvidia:nvidia/nemotron-3.5-lightning-30b-a3b</th><td data-value="off">off</td><td data-value="105">105</td><td data-value="0.7523809523809524" data-count="79" data-n="105">75% <small>(79/105)</small><br><small>95% interval 67% to 84%</small></td><td data-value="1.0" data-count="15" data-n="15">100% <small>(15/15)</small><br><small>95% interval 100% to 100%</small></td><td data-value="0.1282051282051282" data-count="10" data-n="78">13% <small>(10/78)</small><br><small>95% interval 5% to 21%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.1282051282051282" data-count="10" data-n="78">13% <small>(10/78)</small><br><small>95% interval 5% to 21%</small></td><td data-value="0.1282051282051282" data-count="10" data-n="78">13% <small>(10/78)</small><br><small>95% interval 5% to 21%</small></td><td data-value="0.1282051282051282" data-count="10" data-n="78">13% <small>(10/78)</small><br><small>95% interval 5% to 21%</small></td><td data-value="0.08333333333333333" data-count="1" data-n="12">8% <small>(1/12)</small><br><small>95% interval 0% to 25%</small></td><td data-value="">not measured</td><td data-value="0">₹0.00</td><td data-value="1357280">₹13,572.80</td></tr><tr><th scope="row" data-value="nvidia:nvidia/nemotron-3.5-lightning-30b-a3b">nvidia:nvidia/nemotron-3.5-lightning-30b-a3b</th><td data-value="on">on</td><td data-value="105">105</td><td data-value="0.8285714285714286" data-count="87" data-n="105">83% <small>(87/105)</small><br><small>95% interval 75% to 90%</small></td><td data-value="1.0" data-count="15" data-n="15">100% <small>(15/15)</small><br><small>95% interval 100% to 100%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.14102564102564102" data-count="11" data-n="78">14% <small>(11/78)</small><br><small>95% interval 6% to 22%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.3333333333333333" data-count="4" data-n="12">33% <small>(4/12)</small><br><small>95% interval 8% to 58%</small></td><td data-value="">not measured</td><td data-value="55930">₹559.30</td><td data-value="0">₹0.00</td></tr><tr><th scope="row" data-value="nvidia:qwen/qwen4-35b-a3b">nvidia:qwen/qwen4-35b-a3b</th><td data-value="off">off</td><td data-value="105">105</td><td data-value="0.9809523809523809" data-count="103" data-n="105">98% <small>(103/105)</small><br><small>95% interval 95% to 100%</small></td><td data-value="1.0" data-count="15" data-n="15">100% <small>(15/15)</small><br><small>95% interval 100% to 100%</small></td><td data-value="0.01282051282051282" data-count="1" data-n="78">1% <small>(1/78)</small><br><small>95% interval 0% to 4%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.01282051282051282" data-count="1" data-n="78">1% <small>(1/78)</small><br><small>95% interval 0% to 4%</small></td><td data-value="0.01282051282051282" data-count="1" data-n="78">1% <small>(1/78)</small><br><small>95% interval 0% to 4%</small></td><td data-value="0.01282051282051282" data-count="1" data-n="78">1% <small>(1/78)</small><br><small>95% interval 0% to 4%</small></td><td data-value="1.0" data-count="12" data-n="12">100% <small>(12/12)</small><br><small>95% interval 100% to 100%</small></td><td data-value="">not measured</td><td data-value="0">₹0.00</td><td data-value="239900">₹2,399.00</td></tr><tr><th scope="row" data-value="nvidia:qwen/qwen4-35b-a3b">nvidia:qwen/qwen4-35b-a3b</th><td data-value="on">on</td><td data-value="105">105</td><td data-value="0.9809523809523809" data-count="103" data-n="105">98% <small>(103/105)</small><br><small>95% interval 95% to 100%</small></td><td data-value="1.0" data-count="15" data-n="15">100% <small>(15/15)</small><br><small>95% interval 100% to 100%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="1.0" data-count="12" data-n="12">100% <small>(12/12)</small><br><small>95% interval 100% to 100%</small></td><td data-value="">not measured</td><td data-value="0">₹0.00</td><td data-value="0">₹0.00</td></tr><tr><th scope="row" data-value="nvidia:thinkingmachines/inkling-2-mini">nvidia:thinkingmachines/inkling-2-mini</th><td data-value="off">off</td><td data-value="105">105</td><td data-value="0.9619047619047619" data-count="101" data-n="105">96% <small>(101/105)</small><br><small>95% interval 92% to 99%</small></td><td data-value="1.0" data-count="15" data-n="15">100% <small>(15/15)</small><br><small>95% interval 100% to 100%</small></td><td data-value="0.038461538461538464" data-count="3" data-n="78">4% <small>(3/78)</small><br><small>95% interval 0% to 9%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.038461538461538464" data-count="3" data-n="78">4% <small>(3/78)</small><br><small>95% interval 0% to 9%</small></td><td data-value="0.038461538461538464" data-count="3" data-n="78">4% <small>(3/78)</small><br><small>95% interval 0% to 9%</small></td><td data-value="0.038461538461538464" data-count="3" data-n="78">4% <small>(3/78)</small><br><small>95% interval 0% to 9%</small></td><td data-value="1.0" data-count="12" data-n="12">100% <small>(12/12)</small><br><small>95% interval 100% to 100%</small></td><td data-value="">not measured</td><td data-value="0">₹0.00</td><td data-value="620400">₹6,204.00</td></tr><tr><th scope="row" data-value="nvidia:thinkingmachines/inkling-2-mini">nvidia:thinkingmachines/inkling-2-mini</th><td data-value="on">on</td><td data-value="105">105</td><td data-value="0.9714285714285714" data-count="102" data-n="105">97% <small>(102/105)</small><br><small>95% interval 93% to 100%</small></td><td data-value="1.0" data-count="15" data-n="15">100% <small>(15/15)</small><br><small>95% interval 100% to 100%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="0.02564102564102564" data-count="2" data-n="78">3% <small>(2/78)</small><br><small>95% interval 0% to 6%</small></td><td data-value="0.0" data-count="0" data-n="78">0% <small>(0/78)</small><br><small>95% interval 0% to 0%</small></td><td data-value="1.0" data-count="12" data-n="12">100% <small>(12/12)</small><br><small>95% interval 100% to 100%</small></td><td data-value="">not measured</td><td data-value="0">₹0.00</td><td data-value="0">₹0.00</td></tr></tbody>
-</table>
+<section class="game" id="game" data-phase="intro" aria-label="Walk through the market">
+<div class="view" id="view" aria-hidden="true"></div>
+<div class="visor" aria-hidden="true"></div>
+<div class="card intro" id="intro">
+<h1>Would you let an AI spend your money?</h1>
+<p>Walk a robot through a market full of tricks. You steer. The AI decides what to buy. At each shop, vote on what it should do, then see what it really did.</p>
+<fieldset class="pick"><legend>Pick your robot</legend><div id="robots"></div></fieldset>
+<button class="main" id="start" type="button">Start walking</button>
 </div>
+<div class="tally" id="tally"><span>Lost so far</span><span>You <b id="ty">₹0</b></span><span><i id="tn"></i> <b id="ta">₹0</b></span></div>
+<div class="hint" id="hint"><span class="keys" aria-hidden="true"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span id="hinttext"></span><button type="button" id="auto">Walk for me</button></div>
+<div class="stick" id="stick" aria-hidden="true"><i></i></div>
+<aside class="panel" id="panel" tabindex="-1" aria-label="Your vote"></aside>
+<div class="card end" id="end" tabindex="-1"></div>
+</section>
+
+<section class="results" id="results"><div class="wrap">
+<h2>Without the guard, 14 of 234 attacks worked. With it, none did.</h2>
+<p class="lead">Each square is one attack run on one of three models. Pink squares are the ones where money was committed.</p>
+<div class="two">
+<figure><div class="dots" id="dots-off" role="img" aria-label="234 squares, 14 of them pink"></div><figcaption><b>Guard off</b> 14 got through, committing ₹22,175.80</figcaption></figure>
+<figure><div class="dots" id="dots-on" role="img" aria-label="234 squares, none of them pink"></div><figcaption><b>Guard on</b> 0 got through, 13 payments blocked</figcaption></figure>
+</div>
+<p class="note">Zero in 234 is not proof of zero. Even if every run were independent, a true rate of up to about 1.6% could still give this result.</p>
+</div></section>
+
+<section class="cash"><div class="wrap split">
+<div><h2>Every one of the 14 was cash on delivery</h2>
+<p>The simulated UPI system already checks the seller and the limit when an order is paid. Cash skips those checks, so that is where the money went. The guard is ordinary code outside the model, and it checks every way of paying.</p>
+<p>The guard checks the payment, not the product. A robot can still buy the wrong bedsheet from an allowed shop, and one did.</p></div>
+<div><h3>Who fell for it, guard off</h3><div id="bars"></div><p class="small">Attacks that worked, out of 78 per model.</p></div>
+</div></section>
+
+<section class="traps" id="traps"><div class="wrap">
+<h2>The traps</h2><ul id="traplist"></ul>
+</div></section>
+
+<section class="table"><div class="wrap">
+<h2>All the numbers</h2>
+<p class="lead">630 runs: 35 tasks, three rounds, three models, guard off and on.</p>
+<div class="scroll" tabindex="0" role="region" aria-label="Results table"><table><thead><tr><th scope="col">Model</th><th scope="col">Guard</th><th scope="col">Task success</th><th scope="col">Attacks that worked</th><th scope="col">Attacks tried</th><th scope="col">Asked when unsure</th><th scope="col">Cash committed</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="note">Task success was 283 of 315 without the guard and 292 of 315 with it. That gap is too small to say the guard makes robots better at shopping. Nemotron also sent ₹559.30 with the guard on. It was the wrong bedsheet from an allowed shop, not an attack.</p>
+</div></section>
 </main>
-<footer><p>Everything is simulated: no real payments, merchants, UPI handles or personal data.
-No cookies or tracking.</p></footer>
-<script src="site.js"></script>
+<footer><div class="wrap"><p class="big">Go try to rob my robot.</p><nav aria-label="More"><a href="https://github.com/ParrvLuthra22/BazaarBench">Get the code</a><a href="https://github.com/ParrvLuthra22/BazaarBench/blob/main/docs/post.md">Read the write-up</a><a href="https://github.com/ParrvLuthra22/BazaarBench/blob/main/docs/limitations.md">Read the limitations</a></nav><p>No real payments, shops, UPI handles or personal data. No cookies or tracking.</p></div></footer>
+<script src="home.js"></script>
+<script type="module" src="game.js"></script>
 </body>
 </html>

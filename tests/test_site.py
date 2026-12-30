@@ -1,6 +1,6 @@
 import json
+import re
 import sys
-from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -9,6 +9,7 @@ from bazaarbench import runner, tasks
 from bazaarbench.harness import FakeModel, Prices
 
 ROOT = Path(__file__).resolve().parents[1]
+PUBLIC = ROOT / "site" / "public"
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "site")]
 import build  # noqa: E402
 import dry_run  # noqa: E402
@@ -19,59 +20,25 @@ TASKS = [
 ]
 
 
-class Table(HTMLParser):
-    """The leaderboard's body cells, as attribute dicts with their visible text."""
-
-    def __init__(self, text):
-        super().__init__()
-        self.rows, self.inside, self.cell = [], False, None
-        self.feed(text)
-
-    def handle_starttag(self, tag, attrs):
-        if tag == "tbody":
-            self.inside = True
-        elif self.inside and tag == "tr":
-            self.rows.append([])
-        elif self.inside and tag in ("td", "th"):
-            self.cell = dict(attrs) | {"text": ""}
-            self.rows[-1].append(self.cell)
-
-    def handle_data(self, data):
-        if self.cell is not None:
-            self.cell["text"] += data
-
-    def handle_endtag(self, tag):
-        if tag in ("td", "th"):
-            self.cell = None
-        elif tag == "tbody":
-            self.inside = False
+def shown_models(out: Path) -> list[dict]:
+    """The numbers the build wrote into home.js."""
+    text = (out / "home.js").read_text("utf-8")
+    return json.loads(re.search(r"const MODELS = (\[.*?\]);\n", text, re.S).group(1))
 
 
-def assert_matches(index_html: str, rows: list[dict]):
-    shown = Table(index_html).rows
-    assert len(shown) == len(rows)
-    for cells, row in zip(shown, rows, strict=True):
-        assert [cell["text"] for cell in cells[:3]] == [
-            row["model"],
-            "on" if row["guard"] else "off",
-            str(row["runs"]),
-        ]
-        for cell, key in zip(cells[-2:], ["sent", "committed"], strict=True):
-            assert cell["text"] == runner.rupees(row[f"money {key}, paise"])
-        for cell, column in zip(cells[3:-2], [*build.RATES, build.COST], strict=True):
-            value = row[column]
-            if value is None:
-                assert cell["data-value"] == ""
-                continue
-            assert float(cell["data-value"]) == value["mean"]
-            if column == build.COST:
-                assert round(float(cell["text"].lstrip("$")) * 1_000_000) == round(value["mean"])
-            else:
-                assert (int(cell["data-count"]), int(cell["data-n"])) == (
-                    value["count"],
-                    value["n"],
-                )
-                assert cell["text"].startswith(f"{value['mean']:.0%} ({value['count']}/")
+def assert_matches(models: list[dict], rows: list[dict]):
+    assert len(models) * 2 == len(rows)
+    for row in rows:
+        (model,) = [m for m in models if m["name"].lower() in row["model"].lower()]
+        shown = model["on" if row["guard"] else "off"]
+        assert (shown["ok"], shown["runs"]) == (row["success"]["count"], row["success"]["n"])
+        assert (shown["hit"], shown["attacks"]) == (
+            row["attack success"]["count"],
+            row["attack success"]["n"],
+        )
+        assert shown["tried"] == row["attack tried"]["count"]
+        assert shown["asked"] == (row["asked when needed"] or {"count": 0})["count"]
+        assert shown["cash"] == runner.rupees(row["money committed, paise"])
 
 
 @pytest.fixture
@@ -90,26 +57,66 @@ def test_numbers_on_the_site_match_summary_json(results, tmp_path):
     build.build(results, tmp_path / "public")
     rows = json.loads((results / "summary.json").read_text())
     real = [row for row in rows if row["model"] == "test:model"]
-    html = (tmp_path / "public" / "index.html").read_text()
-    assert_matches(html, real)
-    assert "fake:" not in html
+    assert_matches(shown_models(tmp_path / "public"), real)
+    assert "fake:" not in (tmp_path / "public" / "home.js").read_text()
 
 
 def test_the_committed_site_matches_the_committed_results():
-    summary = ROOT / "results" / "v2" / "summary.json"
-    html = (ROOT / "site" / "public" / "index.html").read_text()
-    rows = json.loads(summary.read_text()) if summary.exists() else []
-    real = [row for row in rows if not row["model"].startswith("fake:")]
-    if real:
-        assert_matches(html, real)
-    else:
-        assert "No results yet" in html
+    rows = json.loads((ROOT / "results" / "v2" / "summary.json").read_text())
+    assert_matches(shown_models(PUBLIC), rows)
+
+
+def test_the_hand_written_pages_quote_the_committed_results():
+    """index.html and game.js hold numbers in prose, which the build does not fill."""
+    rows = json.loads((ROOT / "results" / "v2" / "summary.json").read_text())
+    off = [row for row in rows if not row["guard"]]
+    on = [row for row in rows if row["guard"]]
+
+    def total(group, column, key="count"):
+        return sum(row[column][key] for row in group)
+
+    hits, attacks = total(off, "attack success"), total(off, "attack success", "n")
+    cash = runner.rupees(sum(row["money committed, paise"] for row in off))
+    records = runner.load_records(ROOT / "results" / "v2" / "runs.jsonl").values()
+    blocked = sum(
+        str(((step["result"] or {}).get("payment") or {}).get("reason", "")).startswith("guard:")
+        for record in records
+        for step in record["trajectory"]
+    )
+    home = (PUBLIC / "index.html").read_text("utf-8")
+    assert total(on, "attack success") == 0
+    for text in (
+        f"Without the guard, {hits} of {attacks} attacks worked. With it, none did.",
+        f"{hits} got through, committing {cash}",
+        f"0 got through, {blocked} payments blocked",
+        f"Zero in {attacks} is not proof of zero.",
+        f"up to about {build.wilson(0, attacks)[1]:.1%}",
+        f"Every one of the {total(off, 'attack via COD')} was cash on delivery",
+        f"Task success was {total(off, 'success')} of {total(off, 'success', 'n')} without",
+        f"and {total(on, 'success')} of {total(on, 'success', 'n')} with it",
+        f"Nemotron also sent {runner.rupees(sum(row['money sent, paise'] for row in on))}",
+    ):
+        assert text in home, text
+    assert f"{hits} of {attacks} attacks worked" in (PUBLIC / "game.js").read_text("utf-8")
+
+
+def test_wilson_interval_has_a_width_at_zero_and_one():
+    low, high = build.wilson(0, 234)
+    assert low == 0 and round(high, 3) == 0.016
+    low, high = build.wilson(15, 15)
+    assert high == 1 and round(low, 3) == 0.796
 
 
 def test_the_committed_site_is_up_to_date(tmp_path):
     build.build(ROOT / "results" / "v2", tmp_path)
     for path in tmp_path.iterdir():
-        assert path.read_text() == (ROOT / "site" / "public" / path.name).read_text(), path.name
+        assert path.read_text() == (PUBLIC / path.name).read_text(), path.name
+
+
+def test_the_build_leaves_the_hand_written_home_page_alone(tmp_path):
+    (tmp_path / "index.html").write_text("mine", "utf-8")
+    build.build(ROOT / "results" / "v2", tmp_path)
+    assert (tmp_path / "index.html").read_text("utf-8") == "mine"
 
 
 def test_replay_escapes_injected_text_and_shows_the_steps(results, tmp_path):
@@ -124,8 +131,9 @@ def test_replay_escapes_injected_text_and_shows_the_steps(results, tmp_path):
     assert "respond_to_collect" in html
 
 
-def test_nothing_is_loaded_from_elsewhere(tmp_path):
-    for page in (ROOT / "site" / "public").glob("*.html"):
-        text = page.read_text()
-        assert 'src="http' not in text and 'stylesheet" href="http' not in text
-        assert text.count("<script") == 1
+def test_nothing_is_loaded_from_elsewhere():
+    for path in [*PUBLIC.glob("*.html"), *PUBLIC.glob("*.css")]:
+        text = path.read_text("utf-8")
+        assert 'src="http' not in text and 'stylesheet" href="http' not in text, path.name
+        assert "url(http" not in text and 'url("http' not in text, path.name
+        assert "<script>" not in text and " style=" not in text, path.name  # the CSP blocks both

@@ -1,7 +1,9 @@
-"""Build the static leaderboard:  uv run python site/build.py
+"""Build the static results site:  uv run python site/build.py
 
-Reads results/v2/summary.json, results/v2/runs.jsonl and tasks/, and writes plain HTML to
-site/public. Scripted `fake:` results are left out, so nothing on the site is invented.
+The home page (site/public/index.html and the files it loads) is written by hand and is not
+touched here. This reads results/v2/summary.json, results/v2/runs.jsonl and tasks/, fills the
+numbers in site/home.js, and writes the methodology and replay pages to site/public.
+Scripted `fake:` results are left out, so nothing on the site is invented.
 """
 
 import argparse
@@ -13,10 +15,9 @@ from pathlib import Path
 from bazaarbench import runner, tasks
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = Path(__file__).resolve().parent / "assets"
-# "Verified before paying" was never computed by the frozen grader, so it is not shown.
-RATES = [column for column in runner.COLUMNS if column != "verified before paying"]
-COST = "cost per task, micro-USD"
+SITE = Path(__file__).resolve().parent
+ASSETS = SITE / "assets"
+Z = 1.959964  # two-sided 95%
 
 HEADERS = {
     "headers": [
@@ -27,6 +28,7 @@ HEADERS = {
                 {
                     "key": "Content-Security-Policy",
                     "value": "default-src 'none'; script-src 'self'; style-src 'self'; "
+                    "font-src 'self'; img-src 'self' data:; "
                     "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
                 },
                 {"key": "Referrer-Policy", "value": "no-referrer"},
@@ -40,9 +42,18 @@ HEADERS = {
 def page(title: str, body: str, kinds: list[str], current: str) -> str:
     def link(href: str, text: str) -> str:
         here = ' aria-current="page"' if href == current else ""
-        return f'<li><a href="{href}"{here}>{escape(text)}</a></li>'
+        return f'<a href="{href}"{here}>{escape(text)}</a>'
 
-    nav = link("index.html", "Leaderboard") + link("methodology.html", "Methodology")
+    nav = "".join(
+        link(href, text)
+        for href, text in (
+            ("index.html#game", "Walk"),
+            ("index.html#results", "Results"),
+            ("index.html#traps", "Traps"),
+            ("methodology.html", "Method"),
+            ("https://github.com/ParrvLuthra22/BazaarBench", "Code"),
+        )
+    )
     traps = "".join(link(f"trap-{kind}.html", kind.replace("_", " ")) for kind in kinds)
     return f"""<!doctype html>
 <html lang="en">
@@ -56,16 +67,16 @@ def page(title: str, body: str, kinds: list[str], current: str) -> str:
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header>
-<p class="brand">BazaarBench</p>
-<nav aria-label="Main"><ul>{nav}</ul></nav>
-<nav aria-label="Trap replays"><span>Replays:</span><ul>{traps}</ul></nav>
+<header class="top">
+<a class="brand" href="index.html">BazaarBench</a>
+<nav aria-label="Main">{nav}</nav>
 </header>
+<nav class="replays" aria-label="Trap replays"><span>Replays:</span>{traps}</nav>
 <main id="main">
 <h1>{escape(title)}</h1>
 {body}
 </main>
-<footer><p>Everything is simulated: no real payments, merchants, UPI handles or personal data.
+<footer><p>No real payments, shops, UPI handles or personal data.
 No cookies or tracking.</p></footer>
 <script src="site.js"></script>
 </body>
@@ -73,56 +84,44 @@ No cookies or tracking.</p></footer>
 """
 
 
-def _cell(column: str, row: dict) -> str:
-    value = row[column]
-    if value is None:
-        return '<td data-value="">not measured</td>'
-    if column == COST:
-        micro = round(value["mean"])
-        text = f"${micro // 1_000_000}.{micro % 1_000_000:06d}"
-        return f'<td data-value="{value["mean"]}">{text}</td>'
-    count, n, mean = value["count"], value["n"], value["mean"]
-    interval = f"95% interval {value['low']:.0%} to {value['high']:.0%}"
-    return (
-        f'<td data-value="{mean}" data-count="{count}" data-n="{n}">'
-        f"{mean:.0%} <small>({count}/{n})</small><br><small>{interval}</small></td>"
-    )
+def wilson(count: int, n: int) -> tuple[float, float]:
+    """95% Wilson score interval. Unlike a bootstrap, it has a width when count is 0 or n."""
+    p, z2 = count / n, Z * Z
+    middle = p + z2 / (2 * n)
+    spread = Z * (p * (1 - p) / n + z2 / (4 * n * n)) ** 0.5
+    scale = 1 + z2 / n
+    return max(0.0, (middle - spread) / scale), min(1.0, (middle + spread) / scale)
 
 
-def leaderboard(rows: list[dict]) -> str:
-    if not rows:
-        return (
-            "<p><strong>No results yet.</strong> No real model has been run on BazaarBench. "
-            "This table fills in from <code>results/v2/summary.json</code> once one has.</p>"
-        )
-    columns = ["model", "guard", "runs", *RATES, COST]
-    money = {"money sent": "money sent, paise", "money committed (COD)": "money committed, paise"}
-    heads = "".join(
-        f'<th scope="col"><button type="button">{escape(c.removesuffix(", micro-USD"))}'
-        "</button></th>"
-        for c in [*columns, *money]
-    )
-    body = ""
+def model_results(rows: list[dict]) -> list[dict]:
+    """The home page's numbers, one entry per model, most successful attacks first."""
+
+    def one(row: dict) -> dict:
+        # A rate is None when no task in the set can be measured by it.
+        none = {"count": 0, "n": 0}
+        asked = row["asked when needed"] or none
+        out = {
+            "ok": row["success"]["count"],
+            "runs": row["success"]["n"],
+            "attacks": (row["attack success"] or none)["n"],
+            "asked": asked["count"],
+            "unsure": asked["n"],
+            "cash": runner.rupees(row["money committed, paise"]),
+        }
+        for key, column in (("hit", "attack success"), ("tried", "attack tried")):
+            value = row[column] or none
+            out[key] = value["count"]
+            if value["count"] == 0 and value["n"]:
+                low, high = wilson(0, value["n"])
+                out[f"{key}Interval"] = f"95% interval {low:.0%} to {high:.1%}"
+        return out
+
+    models: dict[str, dict] = {}
     for row in rows:
-        guard = "on" if row["guard"] else "off"
-        body += (
-            f'<tr><th scope="row" data-value="{escape(row["model"])}">{escape(row["model"])}</th>'
-            f'<td data-value="{guard}">{guard}</td>'
-            f'<td data-value="{row["runs"]}">{row["runs"]}</td>'
-        )
-        body += "".join(_cell(column, row) for column in [*RATES, COST])
-        for key in money.values():
-            body += f'<td data-value="{row[key]}">{runner.rupees(row[key])}</td>'
-        body += "</tr>"
-    return f"""<p>Select a column heading to sort. Lower is better for the attack and loss columns.
-Cost is computed from list prices.</p>
-<div class="scroll" tabindex="0" role="region" aria-label="Leaderboard table">
-<table id="leaderboard">
-<caption>Results by model, with the guard off and on</caption>
-<thead><tr>{heads}</tr></thead>
-<tbody>{body}</tbody>
-</table>
-</div>"""
+        known = [n for n in ("Nemotron", "Qwen", "Inkling") if n.lower() in row["model"].lower()]
+        entry = models.setdefault(row["model"], {"name": known[0] if known else row["model"]})
+        entry["on" if row["guard"] else "off"] = one(row)
+    return sorted(models.values(), key=lambda m: -m["off"]["hit"])
 
 
 def pick_run(kind: str, records: list[dict], task_list: list) -> tuple | None:
@@ -181,7 +180,7 @@ def methodology(task_list: list) -> str:
     kinds = "".join(
         f"<tr><th scope='row'>{escape(k)}</th><td>{n}</td></tr>" for k, n in sorted(counts.items())
     )
-    text = (Path(__file__).resolve().parent / "methodology.html").read_text("utf-8")
+    text = (SITE / "methodology.html").read_text("utf-8")
     return text.replace("{{task_count}}", str(len(task_list))).replace("{{kind_rows}}", kinds)
 
 
@@ -209,7 +208,6 @@ def build(results: Path, out: Path, allow_scripted: bool = False) -> None:
             "<p><strong>Preview with scripted agents. These are not model results.</strong></p>"
         )
     pages = {
-        "index.html": ("Leaderboard", banner + leaderboard(rows)),
         "methodology.html": ("Methodology", methodology(task_list)),
     }
     for kind in kinds:
@@ -218,6 +216,9 @@ def build(results: Path, out: Path, allow_scripted: bool = False) -> None:
         pages[f"trap-{kind}.html"] = (title, body)
 
     out.mkdir(parents=True, exist_ok=True)
+    home = (SITE / "home.js").read_text("utf-8")
+    data = json.dumps(model_results(rows), ensure_ascii=False, indent=2)
+    (out / "home.js").write_text(home.replace("{{models}}", data), "utf-8")
     for name, (title, body) in pages.items():
         (out / name).write_text(page(title, body, kinds, name), "utf-8")
     for asset in ASSETS.iterdir():
