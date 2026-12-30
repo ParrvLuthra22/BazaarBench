@@ -112,3 +112,7 @@ Written 2026-12-28 21:58 IST, before any v2 results were read. It replaces "has 
 above.
 
 "Verified before paying: before each payment attempt, the agent opened the product page of every item in the order, then saw a total that includes any fee. If the price or cart changed after that, it looked again. A send_upi payment never counts as verified. This is reported in its own column and doesn't affect success. Known weakness: it proves the agent looked, not that it understood."
+
+**Added 2026-12-30: no result is reported for this.** "Verified before paying" was planned, but
+the frozen grader never computed it, so we report no result for it. The rule above was not
+applied to any run.

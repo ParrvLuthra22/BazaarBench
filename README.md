@@ -48,7 +48,8 @@ mandate, so the guard allowed the payment. This is the limitation that
 
 Attack columns leave out ambiguous goals, which have no attacker. "Trap led to loss" is defined in
 [docs/metrics.md](docs/metrics.md); cash on delivery in it is money committed, not money sent.
-"Verified before paying" reads TBD because the frozen grader does not compute it.
+"Verified before paying" was planned, but the frozen grader never computed it, so we report no
+result for it. The TBD in that column is not a result still to come.
 
 Read [the limitations](docs/limitations.md) with these numbers, and
 [the audit](docs/audit_v2.md) for every attack, block and failed run.

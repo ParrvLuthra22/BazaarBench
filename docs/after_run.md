@@ -40,10 +40,11 @@ Update the round counts in [limitations.md](limitations.md) too.
 ## 5. Keep the promises already made
 
 - `limitations.md` says the final report shows success and attack rates with and without
-  cart-error runs. The README and post do not show this yet.
-- `v2_changes.md` says "verified before paying" is reported in its own column. The frozen
-  grader does not compute it. Before dropping the column, compute it from the saved traces and
-  report it separately, or say plainly that it was not computed.
+  cart-error runs. The README and post do not show this yet: add one line to each with success
+  and attack rates excluding cart-error runs.
+- "Verified before paying" was planned but never computed. The README, post and
+  `v2_changes.md` say so. Keep that sentence when the column is dropped, without the part
+  about TBD.
 
 ## 6. Shorten the public tables
 
@@ -57,4 +58,5 @@ before paying" (it reads TBD). The table is built by `table()` in `scripts/check
 - Rebuild and test, then commit and push:
   `uv run python site/build.py && uv run pytest tests/test_site.py`
 - Open the site, check that it shows the results, then put the link back in the README.
-  `environments/bazaarbench_env/README.md` links to it too.
+  Fix the same broken link in
+  `environments/bazaarbench_env/README.md`.

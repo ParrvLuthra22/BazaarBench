@@ -74,7 +74,9 @@ Questions on other tasks are counted and reported separately. They do not fail a
 
 ## Verified before paying
 
-Not computed: the rule is still to be written (`check_before_paying` in `grader.py`).
+Planned, but never computed by the frozen grader, so we report no result for it. The rule was
+written down after the freeze, in [v2_changes.md](v2_changes.md), and was not applied to any
+run.
 
 ## Rounds
 
