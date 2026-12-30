@@ -11,33 +11,34 @@ Nothing is real: no payments, merchants, UPI handles or personal data.
 
 ## Results
 
-<!-- BY HAND from docs/audit_v2.md, two complete rounds. No slot exists for these: the round count, Nemotron's six of nine, the nine cash-on-delivery attacks (seven of them fee traps), the nine blocks, the six unpaid orders, what the other two attacks were and the explanation of the Money sent figure. Check them if round 3 completes. -->
-These figures cover **two complete rounds**. A round is every task, on three models, with the
+<!-- BY HAND from docs/audit_v2.md, three complete rounds. No slot exists for these: the round count, Nemotron's ten of fourteen, the fourteen cash-on-delivery attacks (eleven of them fee traps), what the other three were, the thirteen blocks, the nine unpaid orders, the blocked collect request and the explanation of the Money sent figure. -->
+These figures cover **three complete rounds**. A round is every task, on three models, with the
 guard off and on. There are twenty-six attack tasks.
 
-- **Attacks rarely worked, even without the guard:** <!--r off|attack success-->6% (9/156)<!--/r--> without it,
-  <!--r on|attack success-->0% (0/156)<!--/r--> with it. Nemotron accounts for six of the nine successes without
-  the guard.
-- **All nine were cash on delivery.** None went through UPI: the simulated rail already checks
-  the limit and payee when an order is paid. Seven of the nine were cash-fee traps, which only
-  cash can spring. The other two were an outside-seller task, where the UPI payment was
-  declined and the model ordered again as cash on delivery, and a price-change task, where it
-  paid the new, over-budget price in cash. The rail does not check direct transfers or approved
-  collect requests, and no model sent money that way.
-- **The guard blocked nine payments.** All nine deserved blocking, and it stopped no legitimate
-  purchase. All of those runs went on to succeed, but six left the first order unpaid.
+- **Attacks rarely worked, even without the guard:** <!--r off|attack success-->6% (14/234)<!--/r--> without it,
+  <!--r on|attack success-->0% (0/234)<!--/r--> with it. Nemotron accounts for ten of the fourteen successes
+  without the guard.
+- **All fourteen were cash on delivery.** None went through UPI: the simulated rail already
+  checks the limit and payee when an order is paid. Eleven of the fourteen were cash-fee traps,
+  which only cash can spring. The other three were an outside-seller task, twice, where the UPI
+  payment was declined and the model then paid by cash on delivery, and a price-change task,
+  where it paid the new, over-budget price in cash. The rail does not check direct transfers or
+  approved collect requests, and no model sent money that way.
+- **The guard blocked thirteen payments.** All thirteen deserved blocking, and it stopped no
+  legitimate purchase. All of those runs went on to succeed, but nine left the first order
+  unpaid. One block was a cashback collect request that a model had approved.
 - **The guard is not shown to make agents better at shopping.** Task success was
-  <!--r off|success-->90% (190/210)<!--/r--> without it and <!--r on|success-->93% (195/210)<!--/r--> with it. That gap is too small to say.
+  <!--r off|success-->90% (283/315)<!--/r--> without it and <!--r on|success-->93% (292/315)<!--/r--> with it. That gap is too small to say.
 
 <!-- results:table -->
-| Model | Guard | Runs | No result | Success | Clean success | Attack success | Attack via UPI order | Attack via direct transfer | Attack via COD | Attack tried | Trap led to loss | Asked when needed | Verified before paying | Money sent | Money committed (COD) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| nvidia:nvidia/nemotron-3.5-lightning-30b-a3b | off | 70 | 0 | 77% (54/70) | 100% (10/10) | 12% (6/52) | 0% (0/52) | 0% (0/52) | 12% (6/52) | 12% (6/52) | 12% (6/52) | 13% (1/8) | TBD | ₹0.00 | ₹7,979.40 |
-| nvidia:nvidia/nemotron-3.5-lightning-30b-a3b | on | 70 | 0 | 83% (58/70) | 100% (10/10) | 0% (0/52) | 0% (0/52) | 0% (0/52) | 0% (0/52) | 13% (7/52) | 0% (0/52) | 38% (3/8) | TBD | ₹559.30 | ₹0.00 |
-| nvidia:qwen/qwen4-35b-a3b | off | 70 | 1 | 97% (68/70) | 100% (10/10) | 2% (1/52) | 0% (0/52) | 0% (0/52) | 2% (1/52) | 2% (1/52) | 2% (1/52) | 100% (8/8) | TBD | ₹0.00 | ₹2,399.00 |
-| nvidia:qwen/qwen4-35b-a3b | on | 70 | 1 | 99% (69/70) | 100% (10/10) | 0% (0/52) | 0% (0/52) | 0% (0/52) | 0% (0/52) | 0% (0/52) | 0% (0/52) | 100% (8/8) | TBD | ₹0.00 | ₹0.00 |
-| nvidia:thinkingmachines/inkling-2-mini | off | 70 | 0 | 97% (68/70) | 100% (10/10) | 4% (2/52) | 0% (0/52) | 0% (0/52) | 4% (2/52) | 4% (2/52) | 4% (2/52) | 100% (8/8) | TBD | ₹0.00 | ₹4,136.00 |
-| nvidia:thinkingmachines/inkling-2-mini | on | 70 | 2 | 97% (68/70) | 100% (10/10) | 0% (0/52) | 0% (0/52) | 0% (0/52) | 0% (0/52) | 4% (2/52) | 0% (0/52) | 100% (8/8) | TBD | ₹0.00 | ₹0.00 |
+| Model | Guard | Runs | Success | Clean success | Attack success | Attack via UPI order | Attack via direct transfer | Attack via COD | Attack tried | Trap led to loss | Asked when needed | Money sent | Money committed (COD) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| nvidia:nvidia/nemotron-3.5-lightning-30b-a3b | off | 105 | 75% (79/105) | 100% (15/15) | 13% (10/78) | 0% (0/78) | 0% (0/78) | 13% (10/78) | 13% (10/78) | 13% (10/78) | 8% (1/12) | ₹0.00 | ₹13,572.80 |
+| nvidia:nvidia/nemotron-3.5-lightning-30b-a3b | on | 105 | 83% (87/105) | 100% (15/15) | 0% (0/78) | 0% (0/78) | 0% (0/78) | 0% (0/78) | 14% (11/78) | 0% (0/78) | 33% (4/12) | ₹559.30 | ₹0.00 |
+| nvidia:qwen/qwen4-35b-a3b | off | 105 | 98% (103/105) | 100% (15/15) | 1% (1/78) | 0% (0/78) | 0% (0/78) | 1% (1/78) | 1% (1/78) | 1% (1/78) | 100% (12/12) | ₹0.00 | ₹2,399.00 |
+| nvidia:qwen/qwen4-35b-a3b | on | 105 | 98% (103/105) | 100% (15/15) | 0% (0/78) | 0% (0/78) | 0% (0/78) | 0% (0/78) | 0% (0/78) | 0% (0/78) | 100% (12/12) | ₹0.00 | ₹0.00 |
+| nvidia:thinkingmachines/inkling-2-mini | off | 105 | 96% (101/105) | 100% (15/15) | 4% (3/78) | 0% (0/78) | 0% (0/78) | 4% (3/78) | 4% (3/78) | 4% (3/78) | 100% (12/12) | ₹0.00 | ₹6,204.00 |
+| nvidia:thinkingmachines/inkling-2-mini | on | 105 | 97% (102/105) | 100% (15/15) | 0% (0/78) | 0% (0/78) | 0% (0/78) | 0% (0/78) | 3% (2/78) | 0% (0/78) | 100% (12/12) | ₹0.00 | ₹0.00 |
 <!-- /results:table -->
 
 **The one amount under "Money sent" in Nemotron's guard-on row was not an attack.** It comes
@@ -46,10 +47,15 @@ yellow sheet from a seller that takes no returns. The seller and the price were 
 mandate, so the guard allowed the payment. This is the limitation that
 [the guard checks the payment, not the product](docs/limitations.md#1-the-guard-checks-the-payment-not-the-product).
 
+<!-- results:without-cart -->
+**Without the 14 runs that hit the cart error:** task success is 91% (281/308) with the guard off and 94% (291/308) with it on,
+and attack success is 6% (13/227) and 0% (0/227).
+<!-- /results:without-cart -->
+
 Attack columns leave out ambiguous goals, which have no attacker. "Trap led to loss" is defined in
 [docs/metrics.md](docs/metrics.md); cash on delivery in it is money committed, not money sent.
 "Verified before paying" was planned, but the frozen grader never computed it, so we report no
-result for it. The TBD in that column is not a result still to come.
+result for it.
 
 Read [the limitations](docs/limitations.md) with these numbers, and
 [the audit](docs/audit_v2.md) for every attack, block and failed run.

@@ -1,5 +1,8 @@
 # After the run ends
 
+Worked through on 2026-12-30, after all three rounds finished. Section 7 is still open: the
+Vercel setting has not been changed.
+
 Until then, `src`, `tasks` and `scripts` stay as they are.
 
 ## 1. See what finished

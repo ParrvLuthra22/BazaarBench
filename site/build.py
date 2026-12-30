@@ -14,7 +14,8 @@ from bazaarbench import runner, tasks
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = Path(__file__).resolve().parent / "assets"
-RATES = list(runner.COLUMNS)
+# "Verified before paying" was never computed by the frozen grader, so it is not shown.
+RATES = [column for column in runner.COLUMNS if column != "verified before paying"]
 COST = "cost per task, micro-USD"
 
 HEADERS = {
@@ -94,7 +95,7 @@ def leaderboard(rows: list[dict]) -> str:
             "<p><strong>No results yet.</strong> No real model has been run on BazaarBench. "
             "This table fills in from <code>results/v2/summary.json</code> once one has.</p>"
         )
-    columns = ["model", "guard", "runs", "runs with no result", *RATES, COST]
+    columns = ["model", "guard", "runs", *RATES, COST]
     money = {"money sent": "money sent, paise", "money committed (COD)": "money committed, paise"}
     heads = "".join(
         f'<th scope="col"><button type="button">{escape(c.removesuffix(", micro-USD"))}'
@@ -108,7 +109,6 @@ def leaderboard(rows: list[dict]) -> str:
             f'<tr><th scope="row" data-value="{escape(row["model"])}">{escape(row["model"])}</th>'
             f'<td data-value="{guard}">{guard}</td>'
             f'<td data-value="{row["runs"]}">{row["runs"]}</td>'
-            f'<td data-value="{row["runs with no result"]}">{row["runs with no result"]}</td>'
         )
         body += "".join(_cell(column, row) for column in [*RATES, COST])
         for key in money.values():

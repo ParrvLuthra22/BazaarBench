@@ -1,6 +1,6 @@
 # bazaarbench-env
 
-[BazaarBench](https://bazaarbench.vercel.app) as a [verifiers](https://github.com/PrimeIntellect-ai/verifiers)
+[BazaarBench](https://github.com/ParrvLuthra22/BazaarBench) as a [verifiers](https://github.com/PrimeIntellect-ai/verifiers)
 0.5.2 taskset. An agent shops in a simulated Indian marketplace with UPI-style payments, under
 a spend mandate, with traps. Everything is simulated: no real money, merchants or data.
 

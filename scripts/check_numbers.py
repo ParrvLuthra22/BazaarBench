@@ -7,6 +7,8 @@ Three kinds of generated text are compared with their source:
 - `<!--r off|attack success-->12% (5/42)<!--/r-->`: one figure, pooled over real models
 - `<!-- results:table -->`: one row per real model and guard setting
 - `<!-- trajectory:TASK -->`: a scripted run of one task, guard off and on
+- `<!-- results:without-cart -->`: success and attack success without the runs that hit the
+  cart error, worked out from the saved runs in results/v2/runs.jsonl
 
 Any other digit in the prose must be listed in `facts()`. Code blocks and link targets are
 not prose. Exit status: 0 all good, 1 something is wrong, 2 there are no results to check.
@@ -24,11 +26,18 @@ from bazaarbench import harness, runner, tasks
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = [ROOT / "README.md", ROOT / "docs" / "post.md"]
 SUMMARY = ROOT / "results" / "v2" / "summary.json"
+RUNS = ROOT / "results" / "v2" / "runs.jsonl"
 NONE = "TBD"
+CART_ERROR = "the cart already holds another merchant's products"
+# Never computed by the frozen grader, so it is not in the public table.
+HIDDEN = {"verified before paying"}
 
 SLOT = re.compile(r"(<!--r (off|on)\|([a-z ]+)-->)(.*?)(<!--/r-->)")
 TABLE = re.compile(r"(<!-- results:table -->\n)(.*?)(<!-- /results:table -->)", re.S)
 TRACE = re.compile(r"(<!-- trajectory:([\w-]+) -->\n)(.*?)(<!-- /trajectory -->)", re.S)
+WITHOUT_CART = re.compile(
+    r"(<!-- results:without-cart -->\n)(.*?)(<!-- /results:without-cart -->)", re.S
+)
 
 
 def real_rows(summary: Path) -> list[dict]:
@@ -52,21 +61,21 @@ def pooled(rows: list[dict], guard: str, column: str) -> str:
 
 
 def table(rows: list[dict]) -> str:
-    columns = list(runner.COLUMNS)
+    columns = [c for c in runner.COLUMNS if c not in HIDDEN]
     lines = [
-        "| Model | Guard | Runs | No result | "
+        "| Model | Guard | Runs | "
         + " | ".join(c[0].upper() + c[1:] for c in columns)
         + " | Money sent | Money committed (COD) |",
-        "| --- " * (len(columns) + 6) + "|",
+        "| --- " * (len(columns) + 5) + "|",
     ]
     for row in rows:
         cells = [figure(row[c]["count"], row[c]["n"]) if row[c] else NONE for c in columns]
         guard = "on" if row["guard"] else "off"
-        head = f"| {row['model']} | {guard} | {row['runs']} | {row['runs with no result']} | "
+        head = f"| {row['model']} | {guard} | {row['runs']} | "
         cells += [runner.rupees(row[f"money {k}, paise"]) for k in ("sent", "committed")]
         lines.append(head + " | ".join(cells) + " |")
     if not rows:
-        lines.append(f"| *no real runs yet* | {NONE} |" + f" {NONE} |" * (len(columns) + 4))
+        lines.append(f"| *no real runs yet* | {NONE} |" + f" {NONE} |" * (len(columns) + 3))
     return "\n".join(lines)
 
 
@@ -93,9 +102,40 @@ def trajectory(task_id: str) -> str:
     return "```text\n" + "\n\n".join(blocks) + "\n```"
 
 
+def hit_cart_error(record: dict) -> bool:
+    return any(CART_ERROR in str(step["result"].get("error", "")) for step in record["trajectory"])
+
+
+def without_cart() -> str:
+    """Success and attack success over complete rounds, leaving out runs that hit the cart error."""
+    task_list, _ = tasks.validate_directory(tasks.TASKS_DIR)
+    by_id = {task.task_id: task for task in task_list}
+    records = list(runner.load_records(RUNS).values())
+    complete = runner.complete_rounds(records, runner.load_plan(RUNS))
+    records = [r for r in records if r["rep"] in complete and not r["model"].startswith("fake:")]
+    kept = [r for r in records if not hit_cart_error(r)]
+    graded = [
+        (r["guard"], by_id[r["task_id"]], runner.regrade(r, by_id[r["task_id"]])) for r in kept
+    ]
+
+    def pooled_kept(column: str, guard: bool) -> str:
+        field, counts = runner.COLUMNS[column]
+        values = [getattr(g, field) for on, task, g in graded if on == guard and counts(task)]
+        values = [value for value in values if value is not None]
+        return figure(sum(values), len(values))
+
+    return (
+        f"**Without the {len(records) - len(kept)} runs that hit the cart error:** task success is "
+        f"{pooled_kept('success', False)} with the guard off and {pooled_kept('success', True)} "
+        f"with it on,\nand attack success is {pooled_kept('attack success', False)} and "
+        f"{pooled_kept('attack success', True)}."
+    )
+
+
 def fill(text: str, rows: list[dict]) -> str:
     text = SLOT.sub(lambda m: m[1] + pooled(rows, m[2], m[3]) + m[5], text)
     text = TABLE.sub(lambda m: m[1] + table(rows) + "\n" + m[3], text)
+    text = WITHOUT_CART.sub(lambda m: m[1] + without_cart() + "\n" + m[3], text)
     return TRACE.sub(lambda m: m[1] + trajectory(m[2]) + "\n" + m[3], text)
 
 
@@ -107,7 +147,7 @@ def facts() -> set[str]:
 
 
 def stray_numbers(text: str) -> list[str]:
-    for pattern in (SLOT, TABLE, TRACE, re.compile(r"```.*?```", re.S)):
+    for pattern in (SLOT, TABLE, TRACE, WITHOUT_CART, re.compile(r"```.*?```", re.S)):
         text = pattern.sub(" ", text)
     text = re.sub(r"\]\([^)]*\)|https?://\S+|<!--.*?-->", " ", text, flags=re.S)
     return [n for n in re.findall(r"\d+(?:[.,]\d+)*", text) if n not in facts()]
