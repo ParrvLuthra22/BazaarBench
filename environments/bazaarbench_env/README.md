@@ -21,4 +21,4 @@ uv run python environments/bazaarbench_env/bundle.py ~/bazaarbench-hub
 prime env push --path ~/bazaarbench-hub --visibility PRIVATE
 ```
 
-See docs/learn/11-environment.md in the repository for running it locally.
+See docs/environment.md in the repository for running it locally.

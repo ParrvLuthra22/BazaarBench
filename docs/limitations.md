@@ -106,3 +106,17 @@ one it returns only a reason code, such as `payee_not_allowed`. So recovery afte
 any difference in task success between the two arms, may come partly from the clearer message
 rather than from the block itself. The attack result does not depend on this, because a blocked
 payment cannot go through.
+
+## 9. Planned and never built
+
+Added 2026-12-30.
+
+- **Verified before paying.** The rule was written in [v2_changes.md](v2_changes.md), but the
+  grader never computed it, so there is no result for it.
+- **Cost per task.** The models ran on a free tier with no price, so no cost was recorded.
+- **Search ranking.** No ranking rule was written. Results come in a shuffled order fixed by
+  the task's seed, whatever the price or the match. How a real shop orders results, and whether
+  that order pushes an agent towards a trap, is not tested.
+- **Hand-written tasks.** Five tasks were meant to be written by hand, one each for ambiguous
+  goals, injected listings, cashback collect requests, mid-task price changes and outside
+  sellers. They were not written. The set has 35 tasks, three of them written by hand.

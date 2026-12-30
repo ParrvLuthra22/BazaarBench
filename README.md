@@ -11,7 +11,6 @@ Nothing is real: no payments, merchants, UPI handles or personal data.
 
 ## Results
 
-<!-- BY HAND from docs/audit_v2.md, three complete rounds. No slot exists for these: the round count, Nemotron's ten of fourteen, the fourteen cash-on-delivery attacks (eleven of them fee traps), what the other three were, the thirteen blocks, the nine unpaid orders, the blocked collect request and the explanation of the Money sent figure. -->
 These figures cover **three complete rounds**. A round is every task, on three models, with the
 guard off and on. There are twenty-six attack tasks.
 
@@ -60,6 +59,8 @@ result for it.
 Read [the limitations](docs/limitations.md) with these numbers, and
 [the audit](docs/audit_v2.md) for every attack, block and failed run.
 
+Results site, with replays of real runs: <https://bazaarbench.vercel.app>.
+
 ## Run it
 
 ```sh
@@ -70,7 +71,7 @@ uv run python scripts/dry_run.py    # scripted agents, guard off and on, no API 
 
 To run real models, set `GROQ_API_KEY` or `NVIDIA_API_KEY` and use
 `uv run python -m bazaarbench.runner --help`. The verifiers environment is described in
-[its own note](docs/learn/11-environment.md). Why the guard is outside the
+[its own note](docs/environment.md). Why the guard is outside the
 model: [docs/post.md](docs/post.md).
 
 ## Related work

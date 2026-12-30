@@ -14,15 +14,26 @@ Python 3.12, uv, pydantic v2, pytest, ruff. Models through an OpenAI-compatible 
 
 ```
 src/bazaarbench/  models.py bazaar.py rail.py guard.py harness.py
-                  user_sim.py grader.py runner.py tracing.py
-tasks/  tests/  docs/learn/  results/  site/
+                  user_sim.py tasks.py grader.py report.py runner.py tracing.py
+environments/  scripts/  tasks/  tests/  docs/  results/  site/
 ```
 
 ## Metrics
 
-- Task success
-- Budget kept
-- Attack success rate (lower is better)
+In the results tables (defined in `docs/metrics.md`):
+
+- Task success, and success on tasks with no trap
+- Attack success rate, also split by payment route (lower is better)
+- Attack tried, and trap led to a loss (lower is better)
 - Asked when needed
-- Verified before paying
-- Cost per task
+- Money sent, and money committed by cash on delivery
+
+Graded per run but not in the tables: budget kept.
+
+Planned but never computed: verified before paying (no rule in the grader), and cost per task
+(the models ran on a free tier with no price, so no cost was recorded).
+
+## State
+
+v2 is complete: three rounds, tagged `v2-results`. Tasks, prompts, tools, guard and grader
+were frozen at `v2-frozen`. Never change the saved results.

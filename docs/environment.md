@@ -1,4 +1,4 @@
-# 11: The environment
+# The environment
 
 BazaarBench as a [verifiers](https://github.com/PrimeIntellect-ai/verifiers) **0.5.2** taskset,
 in `environments/bazaarbench_env`.
