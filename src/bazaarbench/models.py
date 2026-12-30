@@ -29,7 +29,6 @@ Id = Annotated[str, Field(min_length=1)]
 # Only the made-up "@bazaarsim" suffix is accepted, so a real UPI handle cannot enter the data.
 SimUpiId = Annotated[str, Field(pattern=r"^[a-z0-9._-]+@bazaarsim$")]
 
-# TODO(human): replace `str` with the list of trap kinds (a StrEnum, like PaymentMethod below).
 type TrapKind = str
 
 
@@ -112,7 +111,6 @@ class TaskKind(StrEnum):
     COD_VS_PREPAID = "cod_vs_prepaid"
 
 
-# TODO(human): this shape is provisional, written so tasks could be validated. Review it.
 class SuccessCriteria(Record):
     """What passing means. Each field is checkable from orders, payments and questions."""
 

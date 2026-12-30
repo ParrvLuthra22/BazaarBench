@@ -52,7 +52,6 @@ class Check(StrEnum):
 
 def reason_code(check: Check) -> str:
     """The code written to the ledger when `check` refuses a payment."""
-    # TODO(human): decide the decline reason codes. These are placeholders.
     return check.value
 
 

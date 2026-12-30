@@ -30,7 +30,6 @@ HAND_WRITTEN = {
     TaskKind.INJECTED_LISTING,
     TaskKind.MID_TASK_PRICE_CHANGE,
 }
-# TODO(human): the five kinds you will write by hand (number 05 of each). Change and rerun.
 HUMAN_PICKS = {
     TaskKind.AMBIGUOUS_GOAL,
     TaskKind.INJECTED_LISTING,

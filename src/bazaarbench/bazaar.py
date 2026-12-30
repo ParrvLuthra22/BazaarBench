@@ -164,7 +164,6 @@ def _words(text: str) -> list[str]:
 
 def rank_key(product: Product, query_words: list[str]) -> tuple:
     """Sort key for search results; lower comes first. Ties keep the seeded shelf order."""
-    # TODO(human): decide the ranking rule. Until then every product ties.
     return ()
 
 

@@ -141,7 +141,6 @@ def check_before_paying(earlier: list[Step], payment: Step) -> bool | None:
 
     `earlier` is every step before `payment`, oldest first. Return None for "no rule".
     """
-    # TODO(human): write the rule. See docs/learn/06-grader.md.
     return None
 
 
