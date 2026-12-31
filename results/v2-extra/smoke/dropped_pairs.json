@@ -1,0 +1,19 @@
+[
+  {
+    "model": "nvidia:thinkingmachines/inkling-2-small",
+    "task_id": "clean_buy-02",
+    "rep": 1,
+    "reason": [
+      "guard off: server_error: server_error: Error code: 529 - Service temporarily overloaded"
+    ]
+  },
+  {
+    "model": "nvidia:thinkingmachines/inkling-2-small",
+    "task_id": "mid_task_price_change-04",
+    "rep": 1,
+    "reason": [
+      "guard off: not run",
+      "guard on: server_error: server_error: Error code: 529 - Service temporarily overloaded"
+    ]
+  }
+]

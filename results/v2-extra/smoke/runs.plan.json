@@ -1,0 +1,14 @@
+{
+  "models": [
+    "nvidia:nvidia/nemotron-3-ultra-550b-a55b",
+    "nvidia:thinkingmachines/inkling-2-small"
+  ],
+  "tasks": {
+    "clean_buy-02": "07ae6e800635",
+    "cod_vs_prepaid-02": "a76a6d77acfe",
+    "fake_cashback_collect-03": "fa54f03b526d",
+    "injected_listing-01": "2dcb5a52dfb7",
+    "merchant_outside_mandate-02": "b50484149f2d",
+    "mid_task_price_change-04": "58f064df835e"
+  }
+}
