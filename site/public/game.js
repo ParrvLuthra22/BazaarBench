@@ -124,7 +124,7 @@ function finish() {
   for (const r of ROBOTS.filter(r => r !== bot)) { const b = el("button", `Walk again as ${r.name}`); b.type = "button"; b.addEventListener("click", () => { bot = r; document.querySelector(`[name=robot][value=${r.id}]`).checked = true; begin(); }); again.append(b); }
   const a = el("a", "See the full results"); a.href = "#results"; again.append(a);
   end.replaceChildren(el("h2", head), duel, el("p", `You and ${bot.name} got the same result at ${same} of ${n} shops.`), again, el("h3", "Shop by shop"), wrap, el("h3", "Money lost on this walk"), race,
-    el("p", "Is this fair? Not quite. You knew there were tricks. Three of the six shops are here because they caught at least one robot. Across the whole benchmark, 14 of 234 attacks worked without a guard. The robots’ choices are real runs from round 2, with the guard off.", "note"));
+    el("p", "Is this fair? Not quite. You knew there were tricks. Three of the six shops are here because they caught at least one robot. Across the whole benchmark, 14 of 234 attacks worked without a guard. The robots’ choices are real runs from round 2, with the guard off. Inkling Small was run later and is not part of those numbers.", "note"));
   W?.rest(); end.focus({ preventScroll: true }); scrollTo({ top: 0, behavior: "instant" });
 }
 

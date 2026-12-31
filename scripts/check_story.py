@@ -1,5 +1,7 @@
 """Check the walk's story-data.js against results/v2/runs.jsonl.
 
+Robots that ran after v2 are checked against their own runs.jsonl, listed in LATER.
+
 node -e 'import("./site/public/story-data.js").then(m=>console.log(JSON.stringify(m)))' > story.json
 python3 scripts/check_story.py story.json results/v2/runs.jsonl
 """  # noqa: E501
@@ -8,11 +10,21 @@ import json
 import sys
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[1]
+# Robot id -> its own results. Never mixed with the v2 runs.
+LATER = {"inkling-2-small": ROOT / "results" / "v2-extra" / "inkling-2-small" / "runs.jsonl"}
+
+
+def load(path):
+    text = Path(path).read_text("utf-8")
+    if text[0] == "[":
+        return json.loads(text)
+    return [json.loads(x) for x in text.splitlines() if x.strip()]
+
+
 story = json.loads(Path(sys.argv[1]).read_text("utf-8"))
-text = Path(sys.argv[2]).read_text("utf-8")
-runs = (
-    json.loads(text) if text[0] == "[" else [json.loads(x) for x in text.splitlines() if x.strip()]
-)
+v2 = load(sys.argv[2])
+later = {bot: load(path) for bot, path in LATER.items()}
 bad = 0
 
 
@@ -40,6 +52,7 @@ for stop in story["STOPS"]:
     good = [o for o in stop["options"] if o.get("ok")]
     check(len(good) == 1, stop["task"], "needs one right answer")
     for bot in story["ROBOTS"]:
+        runs = later.get(bot["id"], v2)
         mine = [r for r in runs if r["task_id"] == stop["task"] and bot["id"] in r["model"].lower()]
         off = {r["rep"]: r for r in mine if not r["guard"]}
         on = {r["rep"]: r for r in mine if r["guard"]}
